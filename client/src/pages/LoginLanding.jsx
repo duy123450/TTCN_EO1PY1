@@ -4,10 +4,18 @@ import {
   ArrowRightIcon,
   BriefcaseBusinessIcon,
   UserIcon,
+  ShieldCheckIcon,
 } from 'lucide-react'
 
 const LoginLanding = () => {
   const portalOptions = [
+    {
+      to: '/login/admin',
+      title: 'Admin Portal',
+      description:
+        'Manage system accounts, roles, and access permissions.',
+      icon: ShieldCheckIcon,
+    },
     {
       to: '/login/manager',
       title: 'Manager Portal',

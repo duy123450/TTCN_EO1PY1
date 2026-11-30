@@ -11,7 +11,7 @@ import {
 } from '../services/refreshTokenStore.js'
 
 const refreshCookieName = 'refreshToken'
-const allowedRoles = ['MANAGER', 'EMPLOYEE']
+const allowedRoles = ['ADMIN', 'MANAGER', 'EMPLOYEE']
 
 const cookieAttributes = () => ({
     httpOnly: true,

@@ -3,13 +3,20 @@ import test from 'node:test'
 import express from 'express'
 import jwt from 'jsonwebtoken'
 import { getJwtConfig } from '../config/jwt.js'
+import pool from '../config/db.js'
 import attendanceRoutes from './attendanceRoutes.js'
+
+const userIdByRole = {
+    EMPLOYEE: 901,
+    MANAGER: 902,
+    ADMIN: 903,
+}
 
 const makeToken = (role) => {
     const config = getJwtConfig()
     return jwt.sign(
         {
-            user_id: 901,
+            user_id: userIdByRole[role],
             username: 'attendance-route-test',
             role,
             token_type: 'access',
@@ -20,6 +27,22 @@ const makeToken = (role) => {
 }
 
 const startTestServer = async (t) => {
+    t.mock.method(pool, 'execute', async (_sql, [userId]) => {
+        const role = Object.entries(userIdByRole).find(
+            ([, id]) => id === userId,
+        )?.[0]
+        return [
+            role
+                ? [{
+                    user_id: userId,
+                    username: `${role.toLowerCase()}-route-test`,
+                    role,
+                    account_status: 'ACTIVE',
+                }]
+                : [],
+        ]
+    })
+
     const app = express()
     app.use(express.json())
     app.use('/api/attendance', attendanceRoutes)
@@ -65,6 +88,20 @@ test('manager cannot call employee-only check-in and check-out routes', async (t
             message: 'Insufficient permissions',
         })
     }
+})
+
+test('admin cannot access shop attendance routes', async (t) => {
+    const token = makeToken('ADMIN')
+    const baseUrl = await startTestServer(t)
+    const response = await fetch(`${baseUrl}/api/attendance`, {
+        headers: { Authorization: `Bearer ${token}` },
+    })
+
+    assert.equal(response.status, 403)
+    assert.deepEqual(await response.json(), {
+        success: false,
+        message: 'Insufficient permissions',
+    })
 })
 
 test('attendance routes reject invalid bodies and date filters before accessing the database', async (t) => {

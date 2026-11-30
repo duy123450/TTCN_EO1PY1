@@ -6,6 +6,13 @@ const shiftSelect = `
     FROM shifts
 `
 
+const employeeAccountFilter = `employee_id IN (
+    SELECT e.employee_id
+    FROM employees e
+    INNER JOIN users u ON u.user_id = e.user_id
+    WHERE u.role = 'EMPLOYEE'
+)`
+
 const sendDatabaseError = (res, message, error) => {
     console.error(`${message}:`, error.message)
     return res.status(500).json({ success: false, message })
@@ -34,7 +41,8 @@ const resolveEmployeeId = async (database, userId) => {
 
 const getEmployeeForUpdate = async (connection, employeeId) => {
     const [employees] = await connection.execute(
-        `SELECT e.employee_id, e.employment_status, u.account_status
+        `SELECT e.employee_id, e.employment_status, u.account_status,
+                u.role AS user_role
          FROM employees e
          INNER JOIN users u ON u.user_id = e.user_id
          WHERE e.employee_id = ?
@@ -84,6 +92,7 @@ const getShifts = async (req, res) => {
     const params = [weekStart, weekEnd]
 
     if (req.user.role === 'MANAGER') {
+        where.push(employeeAccountFilter)
         if (employeeIdFilter !== undefined) {
             where.push('employee_id = ?')
             params.push(employeeIdFilter)
@@ -125,7 +134,9 @@ const getShiftById = async (req, res) => {
         const params = [shiftId]
         let accessFilter = ''
 
-        if (req.user.role !== 'MANAGER') {
+        if (req.user.role === 'MANAGER') {
+            accessFilter = `AND ${employeeAccountFilter}`
+        } else {
             const employeeId = await resolveEmployeeId(pool, req.user.user_id)
             if (employeeId == null) {
                 return res.status(404).json({
@@ -174,6 +185,14 @@ const createShift = async (req, res) => {
 
         const employee = await getEmployeeForUpdate(connection, employeeId)
         if (!employee) {
+            await rollback(connection)
+            transactionStarted = false
+            return res.status(404).json({
+                success: false,
+                message: 'Employee not found',
+            })
+        }
+        if (employee.user_role !== 'EMPLOYEE') {
             await rollback(connection)
             transactionStarted = false
             return res.status(404).json({
@@ -272,7 +291,8 @@ const updateShift = async (req, res) => {
         )
         const placeholders = employeeIds.map(() => '?').join(', ')
         const [employees] = await connection.execute(
-            `SELECT e.employee_id, e.employment_status, u.account_status
+            `SELECT e.employee_id, e.employment_status, u.account_status,
+                    u.role AS user_role
              FROM employees e
              INNER JOIN users u ON u.user_id = e.user_id
              WHERE e.employee_id IN (${placeholders})
@@ -284,7 +304,22 @@ const updateShift = async (req, res) => {
         const targetEmployee = employees.find(
             (employee) => employee.employee_id === employeeId,
         )
-        if (!targetEmployee) {
+        const initialEmployee = employees.find(
+            (employee) => employee.employee_id === initialEmployeeId,
+        )
+        if (
+            !targetEmployee ||
+            !initialEmployee ||
+            initialEmployee.user_role !== 'EMPLOYEE'
+        ) {
+            await rollback(connection)
+            transactionStarted = false
+            return res.status(404).json({
+                success: false,
+                message: 'Employee not found',
+            })
+        }
+        if (targetEmployee.user_role !== 'EMPLOYEE') {
             await rollback(connection)
             transactionStarted = false
             return res.status(404).json({
@@ -383,10 +418,13 @@ const publishShifts = async (req, res) => {
         transactionStarted = true
 
         const [result] = await connection.execute(
-            `UPDATE shifts
-             SET shift_status = 'PUBLISHED'
-             WHERE work_date BETWEEN ? AND ?
-               AND shift_status = 'DRAFT'`,
+            `UPDATE shifts s
+             INNER JOIN employees e ON e.employee_id = s.employee_id
+             INNER JOIN users u ON u.user_id = e.user_id
+             SET s.shift_status = 'PUBLISHED'
+             WHERE u.role = 'EMPLOYEE'
+               AND s.work_date BETWEEN ? AND ?
+               AND s.shift_status = 'DRAFT'`,
             [weekStart, weekEnd],
         )
 
@@ -421,7 +459,9 @@ const cancelShift = async (req, res) => {
         transactionStarted = true
 
         const [shifts] = await connection.execute(
-            `${shiftSelect} WHERE shift_id = ? FOR UPDATE`,
+            `${shiftSelect}
+             WHERE shift_id = ? AND ${employeeAccountFilter}
+             FOR UPDATE`,
             [shiftId],
         )
         if (shifts.length === 0) {
@@ -434,7 +474,9 @@ const cancelShift = async (req, res) => {
         }
 
         await connection.execute(
-            `UPDATE shifts SET shift_status = 'CANCELLED' WHERE shift_id = ?`,
+            `UPDATE shifts
+             SET shift_status = 'CANCELLED'
+             WHERE shift_id = ? AND ${employeeAccountFilter}`,
             [shiftId],
         )
         const [cancelledShifts] = await connection.execute(

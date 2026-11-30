@@ -1,5 +1,12 @@
 import pool from '../config/db.js'
 
+const employeeAccountFilter = `employee_id IN (
+    SELECT e.employee_id
+    FROM employees e
+    INNER JOIN users u ON u.user_id = e.user_id
+    WHERE u.role = 'EMPLOYEE'
+)`
+
 const sendDatabaseError = (res, message, error) => {
     console.error(`${message}:`, error.message)
     return res.status(500).json({ success: false, message })
@@ -37,6 +44,7 @@ const getAvailability = async (req, res) => {
     const params = [weekStart]
 
     if (req.user.role === 'MANAGER') {
+        where.push(employeeAccountFilter)
         if (employeeIdFilter !== undefined) {
             where.push('employee_id = ?')
             params.push(employeeIdFilter)

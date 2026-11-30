@@ -6,6 +6,8 @@ import {
 import Loading from '../components/Loading'
 import EmployeeDashboard from '../components/EmployeeDashboard'
 import ManagerDashboard from '../components/ManagerDashboard'
+import AdminDashboard from '../components/AdminDashboard'
+import { useAuth } from '../context/AuthContext'
 
 const PREVIEW_ROLE = 'MANAGER'
 const previewDataByRole = {
@@ -14,7 +16,9 @@ const previewDataByRole = {
 }
 
 const Dashboard = () => {
-  const data = previewDataByRole[PREVIEW_ROLE]
+  const { isAuthenticated, user } = useAuth()
+  const role = isAuthenticated ? user?.role : PREVIEW_ROLE
+  const data = previewDataByRole[role]
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -23,6 +27,7 @@ const Dashboard = () => {
     }, 1000)
   }, [])
 
+  if (role === 'ADMIN') return <AdminDashboard />
   if (loading) return <Loading />
   if (!data)
     return (
