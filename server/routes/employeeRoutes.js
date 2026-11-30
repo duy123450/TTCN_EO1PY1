@@ -13,6 +13,7 @@ import {
 import {
     getEmployees,
     getEmployeeById,
+    getMyEmployeeProfile,
     createEmployee,
     updateEmployee,
     deleteEmployee
@@ -78,6 +79,7 @@ const validateEmployeeUpdate = validateRequest(
 )
 
 router.get('/', authorizeRoles('MANAGER'), getEmployees)
+router.get('/me', authorizeRoles('EMPLOYEE'), getMyEmployeeProfile)
 router.get(
     '/:id',
     authorizeRoles('MANAGER', 'EMPLOYEE'),

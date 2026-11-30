@@ -1,9 +1,10 @@
 import jwt from 'jsonwebtoken'
 import { getJwtConfig } from '../config/jwt.js'
+import pool from '../config/db.js'
 
-const roles = ['MANAGER', 'EMPLOYEE']
+const roles = ['ADMIN', 'MANAGER', 'EMPLOYEE']
 
-const authenticateToken = (req, res, next) => {
+const authenticateToken = async (req, res, next) => {
     const authorization = req.get('authorization')
     const tokenMatch =
         typeof authorization === 'string'
@@ -55,12 +56,41 @@ const authenticateToken = (req, res, next) => {
         })
     }
 
-    req.user = {
-        user_id: payload.user_id,
-        role: payload.role
-    }
+    try {
+        const [users] = await pool.execute(
+            `SELECT user_id, username, role, account_status
+             FROM users
+             WHERE user_id = ?
+             LIMIT 1`,
+            [payload.user_id]
+        )
+        const user = users[0]
 
-    return next()
+        if (
+            !user ||
+            user.account_status !== 'ACTIVE' ||
+            !roles.includes(user.role)
+        ) {
+            return res.status(401).json({
+                success: false,
+                message: 'Invalid or expired authentication token'
+            })
+        }
+
+        req.user = {
+            user_id: user.user_id,
+            username: user.username,
+            role: user.role
+        }
+
+        return next()
+    } catch (error) {
+        console.error('Authentication user lookup failed:', error.message)
+        return res.status(500).json({
+            success: false,
+            message: 'Failed to authenticate request'
+        })
+    }
 }
 
 const authorizeRoles = (...allowedRoles) => {

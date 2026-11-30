@@ -15,21 +15,31 @@ const ProtectedRoute = ({ children, allowedRoles = ['MANAGER', 'EMPLOYEE'] }) =>
   }
 
   if (!allowedRoles.includes(user.role)) {
-    return <Navigate to='/dashboard' replace />
+    return (
+      <Navigate
+        to={user.role === 'ADMIN' ? '/admin-dashboard' : '/dashboard'}
+        replace
+      />
+    )
   }
 
   return children
 }
 
 export const PublicRoute = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, user } = useAuth()
 
   if (isLoading) {
     return <Loading />
   }
 
   if (isAuthenticated) {
-    return <Navigate to='/dashboard' replace />
+    return (
+      <Navigate
+        to={user?.role === 'ADMIN' ? '/admin-dashboard' : '/dashboard'}
+        replace
+      />
+    )
   }
 
   return children

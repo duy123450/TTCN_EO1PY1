@@ -1,5 +1,12 @@
 import pool from '../config/db.js'
 
+const employeeAccountFilter = `employee_id IN (
+    SELECT e.employee_id
+    FROM employees e
+    INNER JOIN users u ON u.user_id = e.user_id
+    WHERE u.role = 'EMPLOYEE'
+)`
+
 const attendanceFields = `
     attendance_id, employee_id, shift_id, check_in, check_out,
     working_minutes, attendance_status, note
@@ -252,9 +259,12 @@ const getAttendance = async (req, res) => {
             }
             conditions.push('employee_id = ?')
             params.push(employeeId)
-        } else if (employeeIdFilter !== undefined) {
-            conditions.push('employee_id = ?')
-            params.push(employeeIdFilter)
+        } else {
+            conditions.push(employeeAccountFilter)
+            if (employeeIdFilter !== undefined) {
+                conditions.push('employee_id = ?')
+                params.push(employeeIdFilter)
+            }
         }
 
         if (startDate !== undefined) {

@@ -20,7 +20,9 @@ const sendDatabaseError = (res, message, error) => {
 const getEmployees = async (req, res) => {
     try {
         const [employees] = await pool.query(
-            `${employeeSelect} ORDER BY e.employee_id`
+            `${employeeSelect}
+             WHERE u.role = 'EMPLOYEE'
+             ORDER BY e.employee_id`
         )
 
         return res.json({
@@ -35,7 +37,8 @@ const getEmployees = async (req, res) => {
 const getEmployeeById = async (req, res) => {
     try {
         const [employees] = await pool.execute(
-            `${employeeSelect} WHERE e.employee_id = ?`,
+            `${employeeSelect}
+             WHERE e.employee_id = ? AND u.role = 'EMPLOYEE'`,
             [req.validated.params.id]
         )
 
@@ -52,6 +55,34 @@ const getEmployeeById = async (req, res) => {
         })
     } catch (error) {
         return sendDatabaseError(res, 'Failed to retrieve employee', error)
+    }
+}
+
+const getMyEmployeeProfile = async (req, res) => {
+    try {
+        const [employees] = await pool.execute(
+            `SELECT e.full_name, e.phone, e.date_of_birth,
+                    e.employee_type, e.start_date, e.employment_status,
+                    e.probation_status
+             FROM employees e
+             WHERE e.user_id = ?
+             LIMIT 1`,
+            [req.user.user_id]
+        )
+
+        if (employees.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: 'Employee profile not found'
+            })
+        }
+
+        return res.json({
+            success: true,
+            data: employees[0]
+        })
+    } catch (error) {
+        return sendDatabaseError(res, 'Failed to retrieve employee profile', error)
     }
 }
 
@@ -171,7 +202,10 @@ const updateEmployee = async (req, res) => {
     try {
         const employeeId = req.validated.params.id
         const [existingEmployees] = await pool.execute(
-            'SELECT employee_id FROM employees WHERE employee_id = ?',
+            `SELECT e.employee_id
+             FROM employees e
+             INNER JOIN users u ON u.user_id = e.user_id
+             WHERE e.employee_id = ? AND u.role = 'EMPLOYEE'`,
             [employeeId]
         )
 
@@ -212,7 +246,7 @@ const deleteEmployee = async (req, res) => {
 
         const [employees] = await connection.execute(
             `${employeeSelect}
-             WHERE e.employee_id = ?
+             WHERE e.employee_id = ? AND u.role = 'EMPLOYEE'
              FOR UPDATE`,
             [req.validated.params.id]
         )
@@ -268,6 +302,7 @@ const deleteEmployee = async (req, res) => {
 export {
     getEmployees,
     getEmployeeById,
+    getMyEmployeeProfile,
     createEmployee,
     updateEmployee,
     deleteEmployee

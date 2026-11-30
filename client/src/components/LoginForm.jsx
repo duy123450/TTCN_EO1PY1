@@ -27,7 +27,9 @@ const LoginForm = ({ role, title, subtitle }) => {
       setError('')
       setLoading(true)
       await login(username, password, role)
-      navigate('/dashboard', { replace: true })
+      navigate(role === 'ADMIN' ? '/admin-dashboard' : '/dashboard', {
+        replace: true,
+      })
     } catch (submitError) {
       setError(submitError?.response?.data?.message || submitError.message || 'Login failed. Please try again.')
     } finally {

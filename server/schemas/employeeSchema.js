@@ -31,7 +31,7 @@ export const employeeCreateSchema = z.object({
     date_of_birth: dateStringSchema.nullable().default(null),
     employee_type: employeeTypeSchema,
     start_date: dateStringSchema,
-})
+}).strict()
 
 export const employeeUpdateSchema = z
     .object({

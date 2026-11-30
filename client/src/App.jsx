@@ -11,6 +11,7 @@ import Payroll from './pages/Payroll'
 import LoginForm from './components/LoginForm'
 import Availability from './pages/Availability'
 import WorkSchedule from './pages/WorkSchedule'
+import Profile from './pages/Profile'
 
 const workScheduleElement = <WorkSchedule />
 
@@ -19,7 +20,14 @@ const App = () => {
     <>
       <Toaster />
       <Routes>
-        <Route path='/login' element={<PublicRoute><LoginLanding /></PublicRoute>} />
+        <Route
+          path='/login'
+          element={
+            <PublicRoute>
+              <LoginLanding />
+            </PublicRoute>
+          }
+        />
 
         <Route
           path='/login/employee'
@@ -45,6 +53,27 @@ const App = () => {
             </PublicRoute>
           }
         />
+        <Route
+          path='/login/admin'
+          element={
+            <PublicRoute>
+              <LoginForm
+                role='ADMIN'
+                title='Admin Portal'
+                subtitle='Manage system accounts, roles, and access permissions.'
+              />
+            </PublicRoute>
+          }
+        />
+
+        <Route
+          path='/admin-dashboard'
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
 
         <Route
           element={
@@ -59,6 +88,14 @@ const App = () => {
             element={
               <ProtectedRoute allowedRoles={['MANAGER']}>
                 <Employees />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/profile'
+            element={
+              <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                <Profile />
               </ProtectedRoute>
             }
           />

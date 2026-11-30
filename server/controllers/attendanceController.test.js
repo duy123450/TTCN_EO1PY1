@@ -316,7 +316,7 @@ test('manager retrieval supports unfiltered and employee-filtered attendance', a
         user: { user_id: 201, role: 'MANAGER' },
         validated: { query: {} },
     }, allResponse)
-    assert.equal(statements[0].statement.includes('where'), false)
+    assert.match(statements[0].statement, /employee_id in \(/)
     assert.deepEqual(statements[0].params, [])
 
     const filteredResponse = makeResponse()
@@ -325,6 +325,7 @@ test('manager retrieval supports unfiltered and employee-filtered attendance', a
         validated: { query: { employee_id: 12, start_date: '2026-11-20' } },
     }, filteredResponse)
     assert.match(statements[1].statement, /employee_id = \?/)
+    assert.match(statements[1].statement, /employee_id in \(/)
     assert.match(statements[1].statement, /date\(check_in\) >= \?/)
     assert.deepEqual(statements[1].params, [12, '2026-11-20'])
 })
