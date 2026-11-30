@@ -15,6 +15,16 @@ const employeeAccountFilter = `employee_id IN (
     WHERE u.role = 'EMPLOYEE'
 )`
 
+const publishedWeekFilter = `EXISTS (
+    SELECT 1
+    FROM weekly_schedules ws
+    WHERE ws.week_start = DATE_SUB(
+        shifts.work_date,
+        INTERVAL WEEKDAY(shifts.work_date) DAY
+    )
+      AND ws.is_published = TRUE
+)`
+
 const sendDatabaseError = (res, message, error) => {
     console.error(`${message}:`, error.message)
     return res.status(500).json({ success: false, message })
@@ -111,7 +121,11 @@ const getShifts = async (req, res) => {
                     message: 'Employee record not found',
                 })
             }
-            where.push('employee_id = ?', "shift_status = 'PUBLISHED'")
+            where.push(
+                'employee_id = ?',
+                "shift_status = 'PUBLISHED'",
+                publishedWeekFilter,
+            )
             params.push(employeeId)
         } catch (error) {
             return sendDatabaseError(res, 'Failed to retrieve shifts', error)
@@ -159,7 +173,9 @@ const getShiftById = async (req, res) => {
                     message: 'Shift not found',
                 })
             }
-            accessFilter = `AND employee_id = ? AND shift_status = 'PUBLISHED'`
+            accessFilter = `AND employee_id = ?
+                AND shift_status = 'PUBLISHED'
+                AND ${publishedWeekFilter}`
             params.push(employeeId)
         }
 
@@ -373,6 +389,26 @@ const updateShift = async (req, res) => {
                 success: false,
                 message: 'The shift changed while being edited. Please reload and try again.',
             })
+        }
+        if (currentShifts[0].shift_status === 'PUBLISHED') {
+            const [destinationWeeks] = await connection.execute(
+                `SELECT is_published
+                 FROM weekly_schedules
+                 WHERE week_start = DATE_SUB(
+                     ?,
+                     INTERVAL WEEKDAY(?) DAY
+                 )
+                 FOR UPDATE`,
+                [workDate, workDate],
+            )
+            if (!isPublishedValue(destinationWeeks[0]?.is_published)) {
+                await rollback(connection)
+                transactionStarted = false
+                return res.status(409).json({
+                    success: false,
+                    message: 'Published shifts can only be moved to a published week',
+                })
+            }
         }
 
         const overlaps = await findOverlappingShift(connection, {
