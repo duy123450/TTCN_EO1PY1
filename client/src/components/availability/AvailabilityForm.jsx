@@ -28,9 +28,10 @@ const makeDraft = (records) => {
 }
 
 const AvailabilityForm = ({
-  employee,
   records,
   dayNames,
+  locked,
+  saving,
   onSave,
 }) => {
   const [days, setDays] = useState(() => makeDraft(records))
@@ -119,8 +120,10 @@ const AvailabilityForm = ({
     }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (locked || saving) return
+
     const result = createAvailabilityFormSchema(dayNames).safeParse({ days })
     if (!result.success) {
       setValidationErrors(getValidationErrors(result.error.issues))
@@ -147,9 +150,8 @@ const AvailabilityForm = ({
       }))
     })
 
-    onSave(updatedRecords)
     setValidationErrors({})
-    setSaved(true)
+    setSaved(await onSave(updatedRecords))
   }
 
   return (
@@ -159,7 +161,7 @@ const AvailabilityForm = ({
     >
       <div>
         <h2 className='font-semibold text-text-primary'>
-          Availability for {employee.full_name}
+          My availability
         </h2>
         <p className='mt-1 text-sm text-text-secondary'>
           Add one or more time intervals for each available day, or mark the day
@@ -167,6 +169,13 @@ const AvailabilityForm = ({
           it.
         </p>
       </div>
+
+      {locked && (
+        <p role='status' className='rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800'>
+          Availability is locked because the manager has published this week’s
+          schedule. This week is read-only.
+        </p>
+      )}
 
       {dayNames.map((dayName, dayIndex) => {
         const day = days[dayIndex]
@@ -185,6 +194,7 @@ const AvailabilityForm = ({
                     onChange={(event) =>
                       setDayOff(dayIndex, event.target.checked)
                     }
+                    disabled={locked || saving}
                     className='size-4 accent-brand'
                     aria-invalid={Boolean(
                       validationErrors[`days.${dayIndex}.isOff`],
@@ -221,6 +231,7 @@ const AvailabilityForm = ({
                               event.target.value,
                             )
                           }
+                          disabled={locked || saving}
                           className='mt-1 w-full'
                           aria-invalid={Boolean(
                             validationErrors[
@@ -247,6 +258,7 @@ const AvailabilityForm = ({
                               event.target.value,
                             )
                           }
+                          disabled={locked || saving}
                           className='mt-1 w-full'
                           aria-invalid={Boolean(
                             validationErrors[
@@ -262,6 +274,7 @@ const AvailabilityForm = ({
                     <button
                       type='button'
                       onClick={() => removeInterval(dayIndex, interval.key)}
+                      disabled={locked || saving}
                       aria-label={`Remove ${dayName} interval ${intervalIndex + 1}`}
                       className='inline-flex items-center justify-center gap-1 rounded-md border border-border px-3 py-2 text-sm text-text-secondary hover:bg-slate-50'
                     >
@@ -273,6 +286,7 @@ const AvailabilityForm = ({
                 <button
                   type='button'
                   onClick={() => addInterval(dayIndex)}
+                  disabled={locked || saving}
                   className='inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline'
                 >
                   <PlusIcon className='size-4' />
@@ -295,8 +309,12 @@ const AvailabilityForm = ({
         </p>
       )}
       <div className='flex justify-end'>
-        <button type='submit' className='btn-primary'>
-          Save availability
+        <button
+          type='submit'
+          disabled={locked || saving}
+          className='btn-primary'
+        >
+          {saving ? 'Saving…' : 'Save availability'}
         </button>
       </div>
     </form>

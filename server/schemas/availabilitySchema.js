@@ -18,12 +18,18 @@ const allowedAvailabilityEntryFields = new Set([
 ])
 
 export const managerAvailabilityQuerySchema = z.object({
-    week_start: dateStringSchema,
+    week_start: dateStringSchema.refine(
+        (value) => new Date(`${value}T00:00:00Z`).getUTCDay() === 1,
+        'week_start must be a Monday',
+    ),
     employee_id: positiveIntegerIdSchema.optional(),
 })
 
 export const employeeAvailabilityQuerySchema = z.object({
-    week_start: dateStringSchema,
+    week_start: dateStringSchema.refine(
+        (value) => new Date(`${value}T00:00:00Z`).getUTCDay() === 1,
+        'week_start must be a Monday',
+    ),
 })
 
 const availabilityEntrySchema = z
@@ -250,7 +256,10 @@ const availabilityEntriesSchema = z
 
 export const availabilityBodySchema = z
     .object({
-        week_start: dateStringSchema,
+        week_start: dateStringSchema.refine(
+            (value) => new Date(`${value}T00:00:00Z`).getUTCDay() === 1,
+            'week_start must be a Monday',
+        ),
         availability: availabilityEntriesSchema,
     })
     .strict()

@@ -1,7 +1,9 @@
 import pool from '../config/db.js'
 
 const shiftSelect = `
-    SELECT shift_id, employee_id, work_date, start_time, end_time,
+    SELECT shift_id, employee_id,
+           DATE_FORMAT(work_date, '%Y-%m-%d') AS work_date,
+           start_time, end_time,
            shift_status, created_at
     FROM shifts
 `
@@ -25,6 +27,9 @@ const rollback = async (connection) => {
         console.error('Shift transaction rollback error:', error.message)
     }
 }
+
+const isPublishedValue = (value) =>
+    value === true || value === 1 || value === '1'
 
 const resolveEmployeeId = async (database, userId) => {
     const [employees] = await database.execute(
@@ -120,8 +125,18 @@ const getShifts = async (req, res) => {
              ORDER BY work_date, start_time, shift_id`,
             params,
         )
+        const [weeks] = await pool.execute(
+            `SELECT is_published
+             FROM weekly_schedules
+             WHERE week_start = ?`,
+            [weekStart],
+        )
 
-        return res.json({ success: true, data: shifts })
+        return res.json({
+            success: true,
+            data: shifts,
+            meta: { is_published: isPublishedValue(weeks[0]?.is_published) },
+        })
     } catch (error) {
         return sendDatabaseError(res, 'Failed to retrieve shifts', error)
     }
@@ -417,6 +432,18 @@ const publishShifts = async (req, res) => {
         await connection.beginTransaction()
         transactionStarted = true
 
+        await connection.execute(
+            'INSERT IGNORE INTO weekly_schedules (week_start) VALUES (?)',
+            [weekStart],
+        )
+        await connection.execute(
+            `SELECT week_start
+             FROM weekly_schedules
+             WHERE week_start = ?
+             FOR UPDATE`,
+            [weekStart],
+        )
+
         const [result] = await connection.execute(
             `UPDATE shifts s
              INNER JOIN employees e ON e.employee_id = s.employee_id
@@ -426,6 +453,12 @@ const publishShifts = async (req, res) => {
                AND s.work_date BETWEEN ? AND ?
                AND s.shift_status = 'DRAFT'`,
             [weekStart, weekEnd],
+        )
+        await connection.execute(
+            `UPDATE weekly_schedules
+             SET is_published = TRUE, published_by = ?
+             WHERE week_start = ?`,
+            [req.user.user_id, weekStart],
         )
 
         await connection.commit()

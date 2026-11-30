@@ -1,10 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import {
-  dummyAvailabilityData,
-  dummyEmployeeData,
-  dummyProfileData,
-} from '../assets/mockup-data'
+import api from '../api/axios'
 import AvailabilityForm from '../components/availability/AvailabilityForm'
 import AvailabilityOverview from '../components/availability/AvailabilityOverview'
 
@@ -32,8 +28,7 @@ const parseDateKey = (dateKey) => {
 
 const getMonday = (date) => {
   const monday = new Date(date)
-  const daysSinceMonday = (monday.getDay() + 6) % 7
-  monday.setDate(monday.getDate() - daysSinceMonday)
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
   monday.setHours(0, 0, 0, 0)
   return monday
 }
@@ -47,60 +42,145 @@ const addDays = (date, days) => {
 const formatDate = (date) =>
   new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(date)
 
+const getApiErrorMessage = (error, fallback) =>
+  error?.response?.data?.message || error.message || fallback
+
+const isAvailabilityLocked = (value) => value === true || Number(value) === 1
+
 const Availability = () => {
   const { role } = useOutletContext()
-  const [availability, setAvailability] = useState(() =>
-    dummyAvailabilityData.map((record) => ({ ...record })),
-  )
+  const [availability, setAvailability] = useState([])
+  const [employees, setEmployees] = useState([])
   const [weekStart, setWeekStart] = useState(() =>
     toDateKey(addDays(getMonday(new Date()), 7)),
   )
-  const nextAvailabilityId = useRef(
-    Math.max(0, ...dummyAvailabilityData.map((record) => record.availability_id)) +
-      1,
-  )
+  const [isLocked, setIsLocked] = useState(false)
+  const [loadedWeekStart, setLoadedWeekStart] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const isManager = role === 'MANAGER'
-  const employee = dummyEmployeeData.find(
-    (record) => record.user_id === dummyProfileData.user_id,
-  )
+  const loading = loadedWeekStart !== weekStart || refreshing
   const weekEnd = toDateKey(addDays(parseDateKey(weekStart), 6))
   const weekLabel = `${formatDate(parseDateKey(weekStart))} – ${formatDate(parseDateKey(weekEnd))}`
-  const weekAvailability = useMemo(
-    () => availability.filter((record) => record.week_start === weekStart),
-    [availability, weekStart],
-  )
-  const employeeAvailability = useMemo(
-    () =>
-      weekAvailability.filter(
-        (record) => record.employee_id === employee?.employee_id,
-      ),
-    [employee?.employee_id, weekAvailability],
+
+  const loadAvailability = useCallback(
+    async (isActive = () => true) => {
+      try {
+        const availabilityRequest = api.get('/availability', {
+          params: { week_start: weekStart },
+        })
+        const requests =
+          role === 'MANAGER'
+            ? [availabilityRequest, api.get('/employees')]
+            : [availabilityRequest]
+        const [availabilityResponse, employeesResponse] =
+          await Promise.all(requests)
+        const records = availabilityResponse?.data?.data
+        const employeeList = employeesResponse?.data?.data
+        if (
+          !Array.isArray(records) ||
+          (role === 'MANAGER' && !Array.isArray(employeeList))
+        ) {
+          throw new Error('The server returned invalid availability data.')
+        }
+
+        if (!isActive()) return
+
+        setLoadError('')
+        setSaveError('')
+        setAvailability(records)
+        setIsLocked(
+          isAvailabilityLocked(
+            availabilityResponse?.data?.meta?.is_locked,
+          ),
+        )
+        if (role === 'MANAGER') {
+          setEmployees(
+            employeeList.filter(
+              (employee) =>
+                employee.account_status === 'ACTIVE' &&
+                employee.employment_status === 'ACTIVE',
+            ),
+          )
+        }
+      } catch (error) {
+        if (isActive()) {
+          setLoadError(
+            getApiErrorMessage(
+              error,
+              'Unable to load availability. Please try again.',
+            ),
+          )
+        }
+      } finally {
+        if (isActive()) {
+          setLoadedWeekStart(weekStart)
+        }
+      }
+    },
+    [role, weekStart],
   )
 
+  useEffect(() => {
+    let active = true
+    void Promise.resolve().then(() => loadAvailability(() => active))
+    return () => {
+      active = false
+    }
+  }, [loadAvailability])
+
   const changeWeek = (offset) => {
+    setLoadError('')
+    setSaveError('')
     setWeekStart((currentWeek) =>
       toDateKey(addDays(parseDateKey(currentWeek), offset * 7)),
     )
   }
 
-  const saveEmployeeAvailability = (records) => {
-    if (!employee) return
+  const retryLoad = async () => {
+    setRefreshing(true)
+    await loadAvailability()
+    setRefreshing(false)
+  }
 
-    const updatedRecords = records.map((record) => ({
-      ...record,
-      availability_id: nextAvailabilityId.current++,
-      employee_id: employee.employee_id,
-      week_start: weekStart,
-    }))
+  const weekAvailability = useMemo(
+    () => availability.filter((record) => record.week_start === weekStart),
+    [availability, weekStart],
+  )
 
-    setAvailability((currentAvailability) => [
-      ...currentAvailability.filter(
-        (record) =>
-          record.employee_id !== employee.employee_id ||
-          record.week_start !== weekStart,
-      ),
-      ...updatedRecords,
-    ])
+  const saveEmployeeAvailability = async (records) => {
+    setSaving(true)
+    setSaveError('')
+    try {
+      const response = await api.put('/availability/me', {
+        week_start: weekStart,
+        availability: records,
+      })
+      const savedRecords = response?.data?.data
+      if (!Array.isArray(savedRecords)) {
+        throw new Error('The server did not return the saved availability.')
+      }
+      setAvailability(savedRecords)
+      setIsLocked(
+        isAvailabilityLocked(response?.data?.meta?.is_locked),
+      )
+      return true
+    } catch (error) {
+      if (error?.response?.status === 409) {
+        setIsLocked(true)
+      }
+      setSaveError(
+        getApiErrorMessage(
+          error,
+          'Unable to save availability. Please try again.',
+        ),
+      )
+      return false
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (role !== 'MANAGER' && role !== 'EMPLOYEE') {
@@ -120,13 +200,9 @@ const Availability = () => {
         <p className='page-subtitle'>
           {isManager
             ? 'Review employee availability when preparing the weekly work schedule.'
-            : 'Set the times you are available to work next week.'}
+            : 'Set the times you are available to work for the selected week.'}
         </p>
       </header>
-
-      <p className='rounded-lg border border-gold/30 bg-gold-light/40 px-4 py-3 text-sm text-text-secondary'>
-        Preview only: changes are kept in memory and reset when the page reloads.
-      </p>
 
       <section className='flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between'>
         <div>
@@ -157,25 +233,51 @@ const Availability = () => {
         </div>
       </section>
 
-      {isManager ? (
+      {isManager && (
+        <p className='rounded-lg border border-gold/30 bg-gold-light/40 px-4 py-3 text-sm text-text-secondary'>
+          Employee availability becomes read-only after this week’s schedule is
+          published.
+        </p>
+      )}
+
+      {loadError && (
+        <p role='alert' className='rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700'>
+          {loadError}
+          <button
+            type='button'
+            onClick={() => void retryLoad()}
+            className='ml-2 font-semibold underline'
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      {saveError && (
+        <p role='alert' className='rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700'>
+          {saveError}
+        </p>
+      )}
+
+      {loading ? (
+        <p role='status' className='py-12 text-center text-text-secondary'>
+          Loading availability…
+        </p>
+      ) : loadError ? null : isManager ? (
         <AvailabilityOverview
-          employees={dummyEmployeeData}
+          employees={employees}
           availability={weekAvailability}
           weekStart={weekStart}
           dayNames={DAY_NAMES}
         />
-      ) : employee ? (
+      ) : (
         <AvailabilityForm
           key={weekStart}
-          employee={employee}
-          records={employeeAvailability}
+          records={weekAvailability}
           dayNames={DAY_NAMES}
+          locked={isLocked}
+          saving={saving}
           onSave={saveEmployeeAvailability}
         />
-      ) : (
-        <p className='rounded-xl border border-dashed border-border bg-surface p-8 text-center text-sm text-text-secondary'>
-          No employee record is available for the current profile.
-        </p>
       )}
     </div>
   )

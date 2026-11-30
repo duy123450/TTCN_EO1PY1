@@ -20,6 +20,9 @@ const rollback = async (connection) => {
     }
 }
 
+const isPublishedValue = (value) =>
+    value === true || value === 1 || value === '1'
+
 const resolveEmployeeId = async (database, userId, lock = false) => {
     const lockClause = lock ? 'FOR UPDATE' : ''
     const [employees] = await database.execute(
@@ -32,6 +35,17 @@ const resolveEmployeeId = async (database, userId, lock = false) => {
     )
 
     return employees[0]?.employee_id ?? null
+}
+
+const isAvailabilityLocked = async (database, weekStart) => {
+    const [weeks] = await database.execute(
+        `SELECT is_published
+         FROM weekly_schedules
+         WHERE week_start = ?`,
+        [weekStart],
+    )
+
+    return isPublishedValue(weeks[0]?.is_published)
 }
 
 const getAvailability = async (req, res) => {
@@ -71,15 +85,22 @@ const getAvailability = async (req, res) => {
 
     try {
         const [records] = await pool.execute(
-            `SELECT availability_id, employee_id, week_start, day_of_week,
+            `SELECT availability_id, employee_id,
+                    DATE_FORMAT(week_start, '%Y-%m-%d') AS week_start,
+                    day_of_week,
                     start_time, end_time, is_off
              FROM availability
              WHERE ${where.join(' AND ')}
              ORDER BY employee_id, day_of_week, start_time, availability_id`,
             params,
         )
+        const locked = await isAvailabilityLocked(pool, weekStart)
 
-        return res.json({ success: true, data: records })
+        return res.json({
+            success: true,
+            data: records,
+            meta: { is_locked: locked },
+        })
     } catch (error) {
         return sendDatabaseError(res, 'Failed to retrieve availability', error)
     }
@@ -114,6 +135,27 @@ const replaceMyAvailability = async (req, res) => {
         }
 
         await connection.execute(
+            'INSERT IGNORE INTO weekly_schedules (week_start) VALUES (?)',
+            [weekStart],
+        )
+        const [weeks] = await connection.execute(
+            `SELECT is_published
+             FROM weekly_schedules
+             WHERE week_start = ?
+             FOR UPDATE`,
+            [weekStart],
+        )
+        if (isPublishedValue(weeks[0]?.is_published)) {
+            await rollback(connection)
+            transactionStarted = false
+            return res.status(409).json({
+                success: false,
+                message:
+                    'Availability is locked because the weekly schedule has been published',
+            })
+        }
+
+        await connection.execute(
             'DELETE FROM availability WHERE employee_id = ? AND week_start = ?',
             [employeeId, weekStart],
         )
@@ -137,7 +179,9 @@ const replaceMyAvailability = async (req, res) => {
         }
 
         const [records] = await connection.execute(
-            `SELECT availability_id, employee_id, week_start, day_of_week,
+            `SELECT availability_id, employee_id,
+                    DATE_FORMAT(week_start, '%Y-%m-%d') AS week_start,
+                    day_of_week,
                     start_time, end_time, is_off
              FROM availability
              WHERE employee_id = ? AND week_start = ?
@@ -148,7 +192,11 @@ const replaceMyAvailability = async (req, res) => {
         await connection.commit()
         transactionStarted = false
 
-        return res.json({ success: true, data: records })
+        return res.json({
+            success: true,
+            data: records,
+            meta: { is_locked: false },
+        })
     } catch (error) {
         if (connection && transactionStarted) {
             await rollback(connection)

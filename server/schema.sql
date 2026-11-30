@@ -85,6 +85,25 @@ CREATE TABLE IF NOT EXISTS SHIFTS (
         CHECK (end_time > start_time)
 ) ENGINE=InnoDB;
 
+-- A week-level publication marker is required even when a schedule has no shifts.
+CREATE TABLE IF NOT EXISTS WEEKLY_SCHEDULES (
+    week_start DATE NOT NULL,
+    is_published BOOLEAN NOT NULL DEFAULT FALSE,
+    published_by INT NULL,
+    PRIMARY KEY (week_start),
+    CONSTRAINT fk_weekly_schedules_publisher
+        FOREIGN KEY (published_by) REFERENCES USERS(user_id)
+        ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- Preserve published weeks created before the week-level marker was introduced.
+INSERT INTO WEEKLY_SCHEDULES (week_start, is_published)
+SELECT DATE_SUB(work_date, INTERVAL WEEKDAY(work_date) DAY), TRUE
+FROM SHIFTS
+WHERE shift_status = 'PUBLISHED'
+GROUP BY DATE_SUB(work_date, INTERVAL WEEKDAY(work_date) DAY)
+ON DUPLICATE KEY UPDATE is_published = TRUE;
+
 -- 5. ATTENDANCE
 CREATE TABLE IF NOT EXISTS ATTENDANCE (
     attendance_id INT NOT NULL AUTO_INCREMENT,

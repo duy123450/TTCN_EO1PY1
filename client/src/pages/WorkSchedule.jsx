@@ -1,14 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import {
-  dummyAvailabilityData,
-  dummyEmployeeData,
-  dummyProfileData,
-  dummyShiftData,
-} from '../assets/mockup-data'
+import toast from 'react-hot-toast'
+import api from '../api/axios'
 import EmployeeScheduleView from '../components/schedule/EmployeeScheduleView'
 import ManagerScheduleView from '../components/schedule/ManagerScheduleView'
-import { useAttendancePreview } from '../context/AttendancePreviewContext'
 
 const DAY_NAMES = [
   'Monday',
@@ -45,47 +40,40 @@ const getMonday = (date) => {
   return monday
 }
 
-const getWeekStartForDate = (dateKey) =>
-  toDateKey(getMonday(parseDateKey(dateKey)))
+const getApiErrorMessage = (error, fallback) =>
+  error?.response?.data?.message || error.message || fallback
 
-const createInitialDrafts = () =>
-  dummyShiftData.reduce((drafts, shift) => {
-    const weekStart = getWeekStartForDate(shift.work_date)
-    drafts[weekStart] ??= []
-    drafts[weekStart].push({ ...shift })
-    return drafts
-  }, {})
+const isPublished = (value) => value === true || Number(value) === 1
 
-const createInitialScheduleState = () => ({
-  draftsByWeek: createInitialDrafts(),
-  workingByWeek: {},
-  publishedByWeek: {},
+const shiftPayload = (shift) => ({
+  employee_id: shift.employee_id,
+  work_date: shift.work_date,
+  start_time: shift.start_time,
+  end_time: shift.end_time,
 })
 
-let schedulePreviewState
-
-const formatLocalDateTime = (date) => {
-  const datePart = toDateKey(date)
-  const timePart = [
-    String(date.getHours()).padStart(2, '0'),
-    String(date.getMinutes()).padStart(2, '0'),
-    String(date.getSeconds()).padStart(2, '0'),
-  ].join(':')
-  return `${datePart} ${timePart}`
-}
+const sameShift = (left, right) =>
+  JSON.stringify(shiftPayload(left)) === JSON.stringify(shiftPayload(right))
 
 const WorkSchedule = () => {
   const { role } = useOutletContext()
-  const { publishSchedule } = useAttendancePreview()
   const [weekStart, setWeekStart] = useState(() =>
     toDateKey(addDays(getMonday(new Date()), 7)),
   )
-  const [scheduleState, setScheduleState] = useState(() => {
-    schedulePreviewState ??= createInitialScheduleState()
-    return schedulePreviewState
-  })
-  const scheduleStateRef = useRef(scheduleState)
+  const [employees, setEmployees] = useState([])
+  const [availability, setAvailability] = useState([])
+  const [savedShifts, setSavedShifts] = useState([])
+  const [workingShifts, setWorkingShifts] = useState([])
+  const [published, setPublished] = useState(false)
+  const [loadedWeekStart, setLoadedWeekStart] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [savingDraft, setSavingDraft] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const nextTemporaryShiftId = useRef(-1)
   const weekEnd = toDateKey(addDays(parseDateKey(weekStart), 6))
+  const loading = loadedWeekStart !== weekStart || refreshing
+
   const weekDays = useMemo(
     () =>
       DAY_NAMES.map((dayName, index) => {
@@ -94,86 +82,109 @@ const WorkSchedule = () => {
       }),
     [weekStart],
   )
-  const weekAvailability = useMemo(
-    () =>
-      dummyAvailabilityData.filter(
-        (record) => record.week_start === weekStart,
-      ),
-    [weekStart],
-  )
-  const hasSavedDraft = Object.prototype.hasOwnProperty.call(
-    scheduleState.draftsByWeek,
-    weekStart,
-  )
-  const draftShifts = scheduleState.draftsByWeek[weekStart] ?? []
-  const workingShifts =
-    scheduleState.workingByWeek[weekStart] ?? draftShifts
-  const publishedShifts = Object.prototype.hasOwnProperty.call(
-    scheduleState.publishedByWeek,
-    weekStart,
-  )
-    ? scheduleState.publishedByWeek[weekStart]
-    : null
-  const hasUnsavedChanges = hasSavedDraft
-    ? JSON.stringify(workingShifts) !== JSON.stringify(draftShifts)
-    : workingShifts.length > 0
-  const publishedMatchesDraft =
-    publishedShifts != null &&
-    JSON.stringify(publishedShifts) === JSON.stringify(draftShifts)
-  const employee = dummyEmployeeData.find(
-    (record) => record.user_id === dummyProfileData.user_id,
+
+  const loadWeekData = useCallback(
+    async (isActive = () => true) => {
+      try {
+        const requests = [
+          api.get('/shifts', {
+            params: { week_start: weekStart, week_end: weekEnd },
+          }),
+        ]
+        if (role === 'MANAGER') {
+          requests.push(
+            api.get('/employees'),
+            api.get('/availability', { params: { week_start: weekStart } }),
+          )
+        }
+
+        const [shiftResponse, employeeResponse, availabilityResponse] =
+          await Promise.all(requests)
+        const allShifts = shiftResponse?.data?.data
+        if (!Array.isArray(allShifts)) {
+          throw new Error('The server returned invalid schedule data.')
+        }
+
+        const activeShifts = allShifts.filter(
+          (shift) => shift.shift_status !== 'CANCELLED',
+        )
+        const nextEmployees = employeeResponse?.data?.data
+        const nextAvailability = availabilityResponse?.data?.data
+        if (
+          role === 'MANAGER' &&
+          (!Array.isArray(nextEmployees) || !Array.isArray(nextAvailability))
+        ) {
+          throw new Error('The server returned invalid scheduling data.')
+        }
+
+        if (!isActive()) return
+
+        setLoadError('')
+        setSavedShifts(activeShifts)
+        setWorkingShifts(activeShifts.map((shift) => ({ ...shift })))
+        setPublished(isPublished(shiftResponse?.data?.meta?.is_published))
+        if (role === 'MANAGER') {
+          setEmployees(
+            nextEmployees.filter(
+              (employee) =>
+                employee.account_status === 'ACTIVE' &&
+                employee.employment_status === 'ACTIVE',
+            ),
+          )
+          setAvailability(nextAvailability)
+        }
+        return true
+      } catch (error) {
+        if (isActive()) {
+          setLoadError(
+            getApiErrorMessage(
+              error,
+              'Unable to load the weekly schedule. Please try again.',
+            ),
+          )
+        }
+        return false
+      } finally {
+        if (isActive()) {
+          setLoadedWeekStart(weekStart)
+        }
+      }
+    },
+    [role, weekEnd, weekStart],
   )
 
-  const updateScheduleState = (update) => {
-    const nextState = update(scheduleStateRef.current)
-    scheduleStateRef.current = nextState
-    schedulePreviewState = nextState
-    setScheduleState(nextState)
-  }
+  useEffect(() => {
+    let active = true
+    void Promise.resolve().then(() => loadWeekData(() => active))
+    return () => {
+      active = false
+    }
+  }, [loadWeekData])
 
   const changeWeek = (offset) => {
+    setLoadError('')
     setWeekStart((currentWeek) =>
       toDateKey(addDays(parseDateKey(currentWeek), offset * 7)),
     )
   }
 
+  const retryLoad = async () => {
+    setRefreshing(true)
+    await loadWeekData()
+    setRefreshing(false)
+  }
+
   const updateWorkingShifts = (update) => {
-    updateScheduleState((currentState) => {
-      const currentShifts =
-        currentState.workingByWeek[weekStart] ??
-        currentState.draftsByWeek[weekStart] ??
-        []
-      const nextShifts = update(currentShifts)
-      return {
-        ...currentState,
-        workingByWeek: {
-          ...currentState.workingByWeek,
-          [weekStart]: nextShifts,
-        },
-      }
-    })
+    setWorkingShifts((currentShifts) => update(currentShifts))
   }
 
   const handleAddShift = (values) => {
-    const knownShifts = [
-      ...dummyShiftData,
-      ...Object.values(scheduleStateRef.current.draftsByWeek).flat(),
-      ...Object.values(scheduleStateRef.current.workingByWeek).flat(),
-      ...Object.values(scheduleStateRef.current.publishedByWeek).flat(),
-    ]
-    const shiftId =
-      Math.max(0, ...knownShifts.map((shift) => shift.shift_id)) + 1
-
     updateWorkingShifts((shifts) => [
       ...shifts,
       {
-        shift_id: shiftId,
-        employee_id: values.employee_id,
-        work_date: values.work_date,
-        start_time: values.start_time,
-        end_time: values.end_time,
-        shift_status: null,
-        created_at: formatLocalDateTime(new Date()),
+        shift_id: nextTemporaryShiftId.current--,
+        ...values,
+        shift_status: 'DRAFT',
       },
     ])
   }
@@ -192,34 +203,87 @@ const WorkSchedule = () => {
     )
   }
 
-  const handleSaveDraft = () => {
-    const shiftsToSave = workingShifts.map((shift) => ({ ...shift }))
-    updateScheduleState((currentState) => ({
-      ...currentState,
-      draftsByWeek: {
-        ...currentState.draftsByWeek,
-        [weekStart]: shiftsToSave,
-      },
-      workingByWeek: {
-        ...currentState.workingByWeek,
-        [weekStart]: shiftsToSave,
-      },
-    }))
+  const hasUnsavedChanges = !sameShiftLists(savedShifts, workingShifts)
+  const hasDraftShifts = workingShifts.some(
+    (shift) => shift.shift_status === 'DRAFT' || shift.shift_id < 0,
+  )
+
+  const handleSaveDraft = async () => {
+    if (savingDraft || !hasUnsavedChanges) return
+
+    setSavingDraft(true)
+    setLoadError('')
+    const savedById = new Map(
+      savedShifts.map((shift) => [shift.shift_id, shift]),
+    )
+    const workingById = new Map(
+      workingShifts.map((shift) => [shift.shift_id, shift]),
+    )
+
+    try {
+      for (const shift of savedShifts) {
+        if (!workingById.has(shift.shift_id)) {
+          await api.patch(`/shifts/${shift.shift_id}/cancel`)
+        }
+      }
+
+      for (const shift of workingShifts) {
+        if (shift.shift_id < 0) {
+          await api.post('/shifts', shiftPayload(shift))
+          continue
+        }
+
+        const previousShift = savedById.get(shift.shift_id)
+        if (previousShift && !sameShift(previousShift, shift)) {
+          await api.put(`/shifts/${shift.shift_id}`, shiftPayload(shift))
+        }
+      }
+
+      const refreshed = await loadWeekData()
+      if (refreshed) {
+        toast.success('Schedule draft saved.')
+      } else {
+        toast.error('Draft saved, but the schedule could not be refreshed.')
+      }
+    } catch (error) {
+      await loadWeekData()
+      const message = getApiErrorMessage(
+        error,
+        'Unable to save the schedule draft. Please try again.',
+      )
+      setLoadError(message)
+      toast.error(message)
+    } finally {
+      setSavingDraft(false)
+    }
   }
 
-  const handlePublish = () => {
-    if (!hasSavedDraft || hasUnsavedChanges) return
+  const handlePublish = async () => {
+    if (publishing || savingDraft || hasUnsavedChanges) return
 
-    const publishedSnapshot = (scheduleStateRef.current.draftsByWeek[weekStart] ?? [])
-      .map((shift) => ({ ...shift }))
-    updateScheduleState((currentState) => ({
-      ...currentState,
-      publishedByWeek: {
-        ...currentState.publishedByWeek,
-        [weekStart]: publishedSnapshot,
-      },
-    }))
-    publishSchedule(weekStart, publishedSnapshot)
+    setPublishing(true)
+    setLoadError('')
+    try {
+      await api.post('/shifts/publish', {
+        week_start: weekStart,
+        week_end: weekEnd,
+      })
+      const refreshed = await loadWeekData()
+      if (refreshed) {
+        toast.success('Weekly schedule published.')
+      } else {
+        toast.error('Schedule published, but the status could not be refreshed.')
+      }
+    } catch (error) {
+      const message = getApiErrorMessage(
+        error,
+        'Unable to publish the weekly schedule. Please try again.',
+      )
+      setLoadError(message)
+      toast.error(message)
+    } finally {
+      setPublishing(false)
+    }
   }
 
   if (role !== 'MANAGER' && role !== 'EMPLOYEE') {
@@ -239,14 +303,9 @@ const WorkSchedule = () => {
         <p className='page-subtitle'>
           {role === 'MANAGER'
             ? 'Prepare and publish the weekly employee schedule.'
-            : 'View your published shifts for the selected week.'}
+            : 'View your published shifts and OFF days for the selected week.'}
         </p>
       </header>
-
-      <p className='rounded-lg border border-gold/30 bg-gold-light/40 px-4 py-3 text-sm text-text-secondary'>
-        Preview only: schedule changes are kept in memory and reset when the
-        page reloads.
-      </p>
 
       <section className='flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between'>
         <div>
@@ -288,18 +347,36 @@ const WorkSchedule = () => {
         </div>
       </section>
 
-      {role === 'MANAGER' ? (
+      {loadError && (
+        <p role='alert' className='rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700'>
+          {loadError}
+          <button
+            type='button'
+            onClick={() => void retryLoad()}
+            className='ml-2 font-semibold underline'
+          >
+            Retry
+          </button>
+        </p>
+      )}
+
+      {loading ? (
+        <p role='status' className='py-12 text-center text-text-secondary'>
+          Loading weekly schedule…
+        </p>
+      ) : role === 'MANAGER' ? (
         <ManagerScheduleView
-          employees={dummyEmployeeData}
+          employees={employees}
           days={weekDays}
           weekStart={weekStart}
           weekEnd={weekEnd}
           shifts={workingShifts}
-          availability={weekAvailability}
-          hasSavedDraft={hasSavedDraft}
+          availability={availability}
           hasUnsavedChanges={hasUnsavedChanges}
-          hasPublishedSchedule={publishedShifts !== null}
-          publishedMatchesDraft={publishedMatchesDraft}
+          hasDraftShifts={hasDraftShifts}
+          isPublished={published}
+          isSaving={savingDraft}
+          isPublishing={publishing}
           onAddShift={handleAddShift}
           onUpdateShift={handleUpdateShift}
           onDeleteShift={handleDeleteShift}
@@ -308,13 +385,24 @@ const WorkSchedule = () => {
         />
       ) : (
         <EmployeeScheduleView
-          employee={employee}
           days={weekDays}
-          publishedShifts={publishedShifts}
+          shifts={savedShifts}
+          isPublished={published}
         />
       )}
     </div>
   )
 }
+
+const sameShiftLists = (left, right) =>
+  left.length === right.length &&
+  left.every((shift, index) => {
+    const other = right[index]
+    return (
+      shift.shift_id === other.shift_id &&
+      shift.shift_status === other.shift_status &&
+      sameShift(shift, other)
+    )
+  })
 
 export default WorkSchedule

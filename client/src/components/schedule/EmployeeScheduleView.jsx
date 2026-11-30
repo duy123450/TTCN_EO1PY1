@@ -16,16 +16,8 @@ const formatDate = (date) =>
     year: 'numeric',
   }).format(date)
 
-const EmployeeScheduleView = ({ employee, days, publishedShifts }) => {
-  if (!employee) {
-    return (
-      <p className='card p-6 text-center text-sm text-text-secondary'>
-        No employee record is available for the current profile.
-      </p>
-    )
-  }
-
-  if (publishedShifts === null) {
+const EmployeeScheduleView = ({ days, shifts, isPublished }) => {
+  if (!isPublished) {
     return (
       <p className='card p-6 text-center text-sm text-text-secondary'>
         No published schedule is available for this week. Draft schedules are
@@ -34,13 +26,11 @@ const EmployeeScheduleView = ({ employee, days, publishedShifts }) => {
     )
   }
 
-  const ownShifts = publishedShifts
-    .filter((shift) => shift.employee_id === employee.employee_id)
-    .sort(
-      (a, b) =>
-        a.work_date.localeCompare(b.work_date) ||
-        a.start_time.localeCompare(b.start_time),
-    )
+  const ownShifts = [...shifts].sort(
+    (a, b) =>
+      a.work_date.localeCompare(b.work_date) ||
+      a.start_time.localeCompare(b.start_time),
+  )
 
   return (
     <section className='card overflow-hidden'>
@@ -50,7 +40,7 @@ const EmployeeScheduleView = ({ employee, days, publishedShifts }) => {
             Published schedule
           </h2>
           <p className='mt-1 text-sm text-text-secondary'>
-            Shifts assigned to {employee.full_name}.
+            Your assigned shifts and OFF days.
           </p>
         </div>
         <span className='rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800'>
@@ -88,17 +78,14 @@ const EmployeeScheduleView = ({ employee, days, publishedShifts }) => {
                   ))}
                 </ul>
               ) : (
-                <p className='text-sm text-text-secondary'>No shift assigned.</p>
+                <p className='rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-text-secondary'>
+                  OFF
+                </p>
               )}
             </div>
           )
         })}
       </div>
-      {ownShifts.length === 0 && (
-        <p className='border-t border-border px-4 py-3 text-xs text-text-secondary sm:px-6'>
-          No shifts are assigned to you in this published schedule.
-        </p>
-      )}
     </section>
   )
 }
