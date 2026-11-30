@@ -1,12 +1,25 @@
-import { LoaderCircle, Pencil, Trash2 } from 'lucide-react'
+import { LoaderCircle, Lock, Pencil, Trash2, Unlock } from 'lucide-react'
 
 const EmployeeCard = ({
   employee,
   onEdit,
   onDelete,
+  onAccountStatusChange,
   isDeleting,
   deleteDisabled,
+  isUpdatingAccountStatus,
+  accountStatusDisabled,
 }) => {
+  const accountAction =
+    employee.account_status === 'ACTIVE'
+      ? { label: 'Lock account', Icon: Lock }
+      : employee.account_status === 'LOCKED'
+        ? { label: 'Unlock account', Icon: Unlock }
+        : null
+
+  const formatStatus = (status) =>
+    status ? status.replaceAll('_', ' ').toLowerCase() : 'Status unavailable'
+
   return (
     <article className='group relative card card-hover overflow-hidden'>
       <div className='flex aspect-4/3 items-center justify-center bg-background'>
@@ -36,6 +49,22 @@ const EmployeeCard = ({
             <Trash2 className='h-4 w-4' />
           )}
         </button>
+        {accountAction && (
+          <button
+            type='button'
+            onClick={() => onAccountStatusChange(employee)}
+            aria-label={`${accountAction.label} for ${employee.full_name || 'employee'}`}
+            title={accountAction.label}
+            disabled={accountStatusDisabled}
+            className='rounded-lg bg-surface/90 p-2.5 text-text-secondary shadow-sm transition-colors hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50'
+          >
+            {isUpdatingAccountStatus ? (
+              <LoaderCircle className='h-4 w-4 animate-spin' />
+            ) : (
+              <accountAction.Icon className='h-4 w-4' />
+            )}
+          </button>
+        )}
       </div>
       <div className='p-5'>
         <h3 className='font-medium text-text-primary'>
@@ -43,6 +72,12 @@ const EmployeeCard = ({
         </h3>
         <p className='mt-1 text-xs text-text-secondary'>
           {employee.employee_type?.replaceAll('_', ' ') ?? 'Type unavailable'}
+        </p>
+        <p className='mt-3 text-xs text-text-secondary'>
+          Account status: {formatStatus(employee.account_status)}
+        </p>
+        <p className='mt-1 text-xs text-text-secondary'>
+          Employment status: {formatStatus(employee.employment_status)}
         </p>
       </div>
     </article>

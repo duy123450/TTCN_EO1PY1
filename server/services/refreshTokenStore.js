@@ -108,9 +108,24 @@ const revokeRefreshToken = (token, jti) => {
     return true
 }
 
+const revokeRefreshTokensForUser = (userId) => {
+    pruneExpiredTokens()
+    let revokedCount = 0
+
+    for (const record of refreshTokens.values()) {
+        if (record.userId === userId && record.status !== 'revoked') {
+            record.status = 'revoked'
+            revokedCount += 1
+        }
+    }
+
+    return revokedCount
+}
+
 export {
     addRefreshToken,
     inspectRefreshToken,
     rotateRefreshToken,
-    revokeRefreshToken
+    revokeRefreshToken,
+    revokeRefreshTokensForUser
 }

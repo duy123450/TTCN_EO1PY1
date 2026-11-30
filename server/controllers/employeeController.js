@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs'
 import pool from '../config/db.js'
+import { revokeRefreshTokensForUser } from '../services/refreshTokenStore.js'
 
 const employeeSelect = `
     SELECT e.employee_id, e.user_id, e.full_name, e.phone, e.date_of_birth,
@@ -83,6 +84,105 @@ const getMyEmployeeProfile = async (req, res) => {
         })
     } catch (error) {
         return sendDatabaseError(res, 'Failed to retrieve employee profile', error)
+    }
+}
+
+const updateEmployeeAccountStatus = async (req, res) => {
+    let connection
+    let transactionStarted = false
+
+    try {
+        const { id: employeeId } = req.validated.params
+        const { account_status: nextAccountStatus } = req.validated.body
+
+        connection = await pool.getConnection()
+        await connection.beginTransaction()
+        transactionStarted = true
+
+        const [employees] = await connection.execute(
+            `SELECT e.employee_id, e.user_id, u.account_status
+             FROM employees e
+             INNER JOIN users u ON u.user_id = e.user_id
+             WHERE e.employee_id = ? AND u.role = 'EMPLOYEE'
+             FOR UPDATE`,
+            [employeeId]
+        )
+
+        if (employees.length === 0) {
+            await connection.rollback()
+            transactionStarted = false
+            return res.status(404).json({
+                success: false,
+                message: 'Employee not found'
+            })
+        }
+
+        const employee = employees[0]
+        const isValidTransition =
+            (employee.account_status === 'ACTIVE' &&
+                nextAccountStatus === 'LOCKED') ||
+            (employee.account_status === 'LOCKED' &&
+                nextAccountStatus === 'ACTIVE')
+
+        if (!isValidTransition) {
+            await connection.rollback()
+            transactionStarted = false
+            return res.status(409).json({
+                success: false,
+                message: 'Invalid account status transition'
+            })
+        }
+
+        await connection.execute(
+            'UPDATE users SET account_status = ? WHERE user_id = ?',
+            [nextAccountStatus, employee.user_id]
+        )
+
+        const action =
+            nextAccountStatus === 'LOCKED'
+                ? 'EMPLOYEE_ACCOUNT_LOCKED'
+                : 'EMPLOYEE_ACCOUNT_UNLOCKED'
+        await connection.execute(
+            `INSERT INTO activity_logs
+                (user_id, action, entity_type, entity_id, old_value, new_value)
+             VALUES (?, ?, 'USER', ?, ?, ?)`,
+            [
+                req.user.user_id,
+                action,
+                employee.user_id,
+                JSON.stringify({ account_status: employee.account_status }),
+                JSON.stringify({ account_status: nextAccountStatus })
+            ]
+        )
+
+        await connection.commit()
+        transactionStarted = false
+
+        if (nextAccountStatus === 'LOCKED') {
+            revokeRefreshTokensForUser(employee.user_id)
+        }
+
+        return res.json({
+            success: true,
+            data: {
+                employee_id: employee.employee_id,
+                account_status: nextAccountStatus
+            }
+        })
+    } catch (error) {
+        if (transactionStarted) {
+            try {
+                await connection.rollback()
+            } catch (rollbackError) {
+                console.error('Update employee account status rollback error:', rollbackError.message)
+            }
+        }
+
+        return sendDatabaseError(res, 'Failed to update employee account status', error)
+    } finally {
+        if (connection) {
+            connection.release()
+        }
     }
 }
 
@@ -303,6 +403,7 @@ export {
     getEmployees,
     getEmployeeById,
     getMyEmployeeProfile,
+    updateEmployeeAccountStatus,
     createEmployee,
     updateEmployee,
     deleteEmployee

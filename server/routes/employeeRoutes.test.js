@@ -248,6 +248,135 @@ test('manager cannot assign a role through employee updates', async (t) => {
     assert.equal(response.status, 400)
 })
 
+test('manager cannot change account status through generic employee updates', async (t) => {
+    const baseUrl = await startTestServer(t, { role: 'MANAGER' })
+    const response = await fetch(`${baseUrl}/api/employees/42`, {
+        method: 'PUT',
+        headers: {
+            Authorization: `Bearer ${makeToken('MANAGER')}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ account_status: 'LOCKED' }),
+    })
+
+    assert.equal(response.status, 400)
+})
+
+test('employee and admin cannot use employee account-status actions', async (t) => {
+    for (const role of ['EMPLOYEE', 'ADMIN']) {
+        const baseUrl = await startTestServer(t, { role })
+        const response = await fetch(
+            `${baseUrl}/api/employees/42/account-status`,
+            {
+                method: 'PATCH',
+                headers: {
+                    Authorization: `Bearer ${makeToken(role)}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ account_status: 'LOCKED' }),
+            },
+        )
+
+        assert.equal(response.status, 403)
+        assert.deepEqual(await response.json(), {
+            success: false,
+            message: 'Insufficient permissions',
+        })
+    }
+})
+
+test('manager account-status route rejects invalid IDs and extra or unsupported fields', async (t) => {
+    const baseUrl = await startTestServer(t, { role: 'MANAGER' })
+    const headers = {
+        Authorization: `Bearer ${makeToken('MANAGER')}`,
+        'Content-Type': 'application/json',
+    }
+    const invalidRequests = [
+        {
+            url: `${baseUrl}/api/employees/nope/account-status`,
+            body: { account_status: 'LOCKED' },
+        },
+        {
+            url: `${baseUrl}/api/employees/42/account-status`,
+            body: { account_status: 'INACTIVE' },
+        },
+        {
+            url: `${baseUrl}/api/employees/42/account-status`,
+            body: { account_status: 'LOCKED', employment_status: 'RESIGNED' },
+        },
+        {
+            url: `${baseUrl}/api/employees/42/account-status`,
+            body: {},
+        },
+    ]
+
+    for (const { url, body } of invalidRequests) {
+        const response = await fetch(url, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify(body),
+        })
+        assert.equal(response.status, 400)
+    }
+})
+
+test('manager account-status route locks an employee through the transactional controller', async (t) => {
+    const baseUrl = await startTestServer(t, { role: 'MANAGER' })
+    let updatedStatus
+    let auditValues
+    let committed = false
+    t.mock.method(pool, 'getConnection', async () => ({
+        async beginTransaction() {},
+        async execute(sql, params = []) {
+            const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+            if (statement.startsWith('select e.employee_id, e.user_id, u.account_status')) {
+                return [[{
+                    employee_id: 42,
+                    user_id: 701,
+                    account_status: 'ACTIVE',
+                }]]
+            }
+            if (statement.startsWith('update users set account_status')) {
+                updatedStatus = params[0]
+                return [{ affectedRows: 1 }]
+            }
+            if (statement.startsWith('insert into activity_logs')) {
+                auditValues = params
+                return [{ insertId: 1 }]
+            }
+            throw new Error(`Unexpected account status route SQL: ${statement}`)
+        },
+        async commit() {
+            committed = true
+        },
+        async rollback() {},
+        release() {},
+    }))
+
+    const response = await fetch(
+        `${baseUrl}/api/employees/42/account-status`,
+        {
+            method: 'PATCH',
+            headers: {
+                Authorization: `Bearer ${makeToken('MANAGER')}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ account_status: 'LOCKED' }),
+        },
+    )
+
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), {
+        success: true,
+        data: { employee_id: 42, account_status: 'LOCKED' },
+    })
+    assert.equal(updatedStatus, 'LOCKED')
+    assert.equal(committed, true)
+    assert.equal(auditValues[0], userIdByRole.MANAGER)
+    assert.equal(auditValues[1], 'EMPLOYEE_ACCOUNT_LOCKED')
+    assert.equal(auditValues[2], 701)
+})
+
 test('manager cannot deactivate a non-EMPLOYEE account through employee deletion', async (t) => {
     const baseUrl = await startTestServer(t, { role: 'MANAGER' })
     let updateAttempted = false
