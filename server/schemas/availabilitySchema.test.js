@@ -148,3 +148,13 @@ test('overlapping intervals and OFF/working conflicts remain invalid', () => {
     assert.equal(overlapping.success, false)
     assert.equal(offConflict.success, false)
 })
+
+test('availability weeks must start on Monday', () => {
+    const result = availabilityBodySchema.safeParse({
+        week_start: '2026-11-17',
+        availability: [],
+    })
+
+    assert.equal(result.success, false)
+    assert.match(result.error.issues[0].message, /Monday/)
+})

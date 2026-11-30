@@ -15,8 +15,27 @@ const rangeShape = {
     week_end: dateStringSchema,
 }
 
+const isMonday = (value) =>
+    new Date(`${value}T00:00:00Z`).getUTCDay() === 1
+
+const isSunday = (value) =>
+    new Date(`${value}T00:00:00Z`).getUTCDay() === 0
+
 const hasOrderedRange = ({ week_start: weekStart, week_end: weekEnd }) =>
     weekStart <= weekEnd
+
+const hasMondayToSundayRange = ({
+    week_start: weekStart,
+    week_end: weekEnd,
+}) => {
+    const start = Date.parse(`${weekStart}T00:00:00Z`)
+    const end = Date.parse(`${weekEnd}T00:00:00Z`)
+    return (
+        isMonday(weekStart) &&
+        isSunday(weekEnd) &&
+        end - start === 6 * 24 * 60 * 60 * 1000
+    )
+}
 
 const rangeError = 'Valid week_start and week_end dates are required'
 
@@ -50,6 +69,7 @@ const shiftTimeError =
 
 export const shiftCreateBodySchema = z
     .object(shiftFields)
+    .strict()
     .refine(hasOrderedShiftTimes, { error: shiftTimeError })
 
 export const shiftUpdateBodySchema = z
@@ -59,4 +79,7 @@ export const shiftUpdateBodySchema = z
 
 export const shiftPublishBodySchema = z
     .object(rangeShape)
-    .refine(hasOrderedRange, { error: rangeError })
+    .strict()
+    .refine(hasMondayToSundayRange, {
+        error: 'week_start and week_end must describe a Monday-to-Sunday week',
+    })

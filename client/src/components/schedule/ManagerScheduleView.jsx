@@ -32,10 +32,11 @@ const ManagerScheduleView = ({
   weekEnd,
   shifts,
   availability,
-  hasSavedDraft,
   hasUnsavedChanges,
-  hasPublishedSchedule,
-  publishedMatchesDraft,
+  hasDraftShifts,
+  isPublished,
+  isSaving,
+  isPublishing,
   onAddShift,
   onUpdateShift,
   onDeleteShift,
@@ -75,27 +76,61 @@ const ManagerScheduleView = ({
   }
 
   const getShiftWarnings = (shift) => {
-    const records = getDayAvailability(shift.employee_id, shift.work_date)
-    if (records.length === 0) return ['Availability not submitted for this day.']
-    if (records.some((record) => record.is_off)) {
-      return ['Employee marked this day off.']
+    const warnings = []
+    const shiftStart = getMinutes(shift.start_time)
+    const shiftEnd = getMinutes(shift.end_time)
+    if (shiftStart === null || shiftEnd === null || shiftEnd <= shiftStart) {
+      warnings.push('Shift has an invalid time range.')
     }
 
-    const start = getMinutes(shift.start_time)
-    const end = getMinutes(shift.end_time)
+    const overlaps = shifts.some((otherShift) => {
+      if (
+        otherShift.shift_id === shift.shift_id ||
+        otherShift.employee_id !== shift.employee_id ||
+        otherShift.work_date !== shift.work_date
+      ) {
+        return false
+      }
+
+      const otherStart = getMinutes(otherShift.start_time)
+      const otherEnd = getMinutes(otherShift.end_time)
+      return (
+        shiftStart !== null &&
+        shiftEnd !== null &&
+        otherStart !== null &&
+        otherEnd !== null &&
+        shiftStart < otherEnd &&
+        shiftEnd > otherStart
+      )
+    })
+    if (overlaps) {
+      warnings.push('Shift overlaps another shift assigned to this employee.')
+    }
+
+    const records = getDayAvailability(shift.employee_id, shift.work_date)
+    if (records.length === 0) {
+      return [...warnings, 'Availability not submitted for this day.']
+    }
+    if (records.some((record) => record.is_off)) {
+      return [...warnings, 'Employee marked this day off.']
+    }
+
     const fitsInterval = records.some((record) => {
       const availableStart = getMinutes(record.start_time)
       const availableEnd = getMinutes(record.end_time)
       return (
-        start !== null &&
-        end !== null &&
+        shiftStart !== null &&
+        shiftEnd !== null &&
         availableStart !== null &&
         availableEnd !== null &&
-        start >= availableStart &&
-        end <= availableEnd
+        shiftStart >= availableStart &&
+        shiftEnd <= availableEnd
       )
     })
-    return fitsInterval ? [] : ['Shift falls outside submitted availability.']
+    if (!fitsInterval) {
+      warnings.push('Shift falls outside submitted availability.')
+    }
+    return warnings
   }
 
   const saveEditedShift = (values) => {
@@ -112,16 +147,22 @@ const ManagerScheduleView = ({
       <section className='card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between'>
         <div>
           <p className='font-semibold text-text-primary'>
-            {hasSavedDraft ? 'Draft saved' : 'Draft not saved'}
+            {hasUnsavedChanges
+              ? 'Unsaved changes'
+              : hasDraftShifts
+                ? 'Draft saved'
+                : isPublished
+                  ? 'Schedule published'
+                  : 'Draft not saved'}
           </p>
           <p className='mt-1 text-sm text-text-secondary'>
             {hasUnsavedChanges
               ? 'There are changes that have not been saved to the draft.'
-              : hasPublishedSchedule && !publishedMatchesDraft
-                ? 'The published schedule is unchanged; publish again to share this draft.'
-                : hasPublishedSchedule
-                  ? 'The current draft matches the published schedule.'
-                  : 'Employees will not see this schedule until it is published.'}
+              : hasDraftShifts
+                ? 'Draft shifts are saved, but employees will not see them until they are published.'
+                : isPublished
+                  ? 'Employees can see this schedule. Changes to published shifts take effect immediately.'
+                  : 'Employees will not see this schedule until it is published. An empty week can also be published.'}
           </p>
           {hasUnsavedChanges && (
             <p className='mt-1 text-xs text-amber-700'>
@@ -133,17 +174,18 @@ const ManagerScheduleView = ({
           <button
             type='button'
             onClick={onSaveDraft}
+            disabled={!hasUnsavedChanges || isSaving || isPublishing}
             className='btn-secondary'
           >
-            Save Draft
+            {isSaving ? 'Saving…' : 'Save Draft'}
           </button>
           <button
             type='button'
             onClick={onPublish}
-            disabled={!hasSavedDraft || hasUnsavedChanges}
+            disabled={hasUnsavedChanges || isSaving || isPublishing}
             className='btn-primary'
           >
-            Publish Schedule
+            {isPublishing ? 'Publishing…' : 'Publish Schedule'}
           </button>
         </div>
       </section>
@@ -168,6 +210,7 @@ const ManagerScheduleView = ({
                 <button
                   type='button'
                   onClick={() => setEditing({ dateKey: day.dateKey, shift: null })}
+                  disabled={isSaving || isPublishing}
                   className='btn-secondary'
                 >
                   <CalendarPlusIcon className='size-4' />
@@ -194,6 +237,17 @@ const ManagerScheduleView = ({
                             <p className='font-medium text-text-primary'>
                               {employee?.full_name ?? 'Employee unavailable'}
                             </p>
+                            <span
+                              className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                                shift.shift_status === 'DRAFT'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-emerald-50 text-emerald-800'
+                              }`}
+                            >
+                              {shift.shift_status === 'DRAFT'
+                                ? 'Draft'
+                                : 'Published'}
+                            </span>
                             <p className='mt-1 text-sm text-text-secondary'>
                               {formatTime(shift.start_time)} –{' '}
                               {formatTime(shift.end_time)}
@@ -211,6 +265,7 @@ const ManagerScheduleView = ({
                             <button
                               type='button'
                               onClick={() => setEditing({ dateKey: day.dateKey, shift })}
+                              disabled={isSaving || isPublishing}
                               aria-label={`Edit ${employee?.full_name ?? 'employee'} shift`}
                               className='rounded-lg border border-border p-2 text-text-secondary hover:bg-background'
                             >
@@ -219,6 +274,7 @@ const ManagerScheduleView = ({
                             <button
                               type='button'
                               onClick={() => onDeleteShift(shift.shift_id)}
+                              disabled={isSaving || isPublishing}
                               aria-label={`Delete ${employee?.full_name ?? 'employee'} shift`}
                               className='rounded-lg border border-border p-2 text-rose-700 hover:bg-rose-50'
                             >
@@ -278,6 +334,7 @@ const ManagerScheduleView = ({
           weekStart={weekStart}
           weekEnd={weekEnd}
           existingShifts={shifts}
+          disabled={isSaving || isPublishing}
           onSave={saveEditedShift}
           onCancel={() => setEditing(null)}
         />

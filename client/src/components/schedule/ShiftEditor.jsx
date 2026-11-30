@@ -12,6 +12,7 @@ const ShiftEditor = ({
   weekStart,
   weekEnd,
   existingShifts,
+  disabled,
   onSave,
   onCancel,
 }) => {
@@ -109,6 +110,7 @@ const ShiftEditor = ({
           <button
             type='button'
             onClick={onCancel}
+            disabled={disabled}
             aria-label='Close shift editor'
             className='rounded-lg p-2 text-text-secondary hover:bg-background'
           >
@@ -126,6 +128,7 @@ const ShiftEditor = ({
                   setEmployeeId(event.target.value)
                   clearFieldError('employee_id')
                 }}
+                disabled={disabled}
                 className='mt-1'
                 required
                 aria-invalid={Boolean(validationErrors.employee_id)}
@@ -156,6 +159,7 @@ const ShiftEditor = ({
                   setWorkDate(event.target.value)
                   clearFieldError('work_date')
                 }}
+                disabled={disabled}
                 className='mt-1'
                 required
                 aria-invalid={Boolean(validationErrors.work_date)}
@@ -175,6 +179,7 @@ const ShiftEditor = ({
                     setStartTime(event.target.value)
                     clearFieldError('start_time')
                   }}
+                  disabled={disabled}
                   className='mt-1'
                   required
                   aria-invalid={Boolean(validationErrors.start_time)}
@@ -192,6 +197,7 @@ const ShiftEditor = ({
                     setEndTime(event.target.value)
                     clearFieldError('end_time')
                   }}
+                  disabled={disabled}
                   className='mt-1'
                   required
                   aria-invalid={Boolean(validationErrors.end_time)}
@@ -216,13 +222,14 @@ const ShiftEditor = ({
             <button
               type='button'
               onClick={onCancel}
+              disabled={disabled}
               className='btn-secondary'
             >
               Cancel
             </button>
             <button
               type='submit'
-              disabled={employees.length === 0}
+              disabled={employees.length === 0 || disabled}
               className='btn-primary'
             >
               {shift ? 'Save changes' : 'Add shift'}
