@@ -79,6 +79,28 @@ test('authentication rejects accounts that are no longer active', async (t) => {
     })
 })
 
+test('authentication rejects locked accounts', async (t) => {
+    t.mock.method(pool, 'execute', async () => [[{
+        user_id: 501,
+        username: 'locked-user',
+        role: 'EMPLOYEE',
+        account_status: 'LOCKED',
+    }]])
+    const response = makeResponse()
+    let nextCalled = false
+
+    await authenticateToken(makeRequest(makeToken('EMPLOYEE')), response, () => {
+        nextCalled = true
+    })
+
+    assert.equal(nextCalled, false)
+    assert.equal(response.statusCode, 401)
+    assert.deepEqual(response.body, {
+        success: false,
+        message: 'Invalid or expired authentication token',
+    })
+})
+
 test('authentication returns an explicit server error when the user lookup fails', async (t) => {
     t.mock.method(pool, 'execute', async () => {
         throw new Error('database unavailable')

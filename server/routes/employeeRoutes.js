@@ -9,11 +9,13 @@ import {
     employeeCreateSchema,
     employeeIdParamsSchema,
     employeeUpdateSchema,
+    employeeAccountStatusUpdateSchema,
 } from '../schemas/employeeSchema.js'
 import {
     getEmployees,
     getEmployeeById,
     getMyEmployeeProfile,
+    updateEmployeeAccountStatus,
     createEmployee,
     updateEmployee,
     deleteEmployee
@@ -78,6 +80,24 @@ const validateEmployeeUpdate = validateRequest(
     },
 )
 
+const validateEmployeeAccountStatusUpdate = validateRequest(
+    {
+        params: employeeIdParamsSchema,
+        body: employeeAccountStatusUpdateSchema,
+    },
+    {
+        message: ({ req, part }) => {
+            if (part === 'params') {
+                return 'Invalid employee ID'
+            }
+            return isInvalidBody(req.body)
+                ? 'Invalid account status data'
+                : 'Invalid account status fields'
+        },
+        includeErrors: false,
+    },
+)
+
 router.get('/', authorizeRoles('MANAGER'), getEmployees)
 router.get('/me', authorizeRoles('EMPLOYEE'), getMyEmployeeProfile)
 router.get(
@@ -88,6 +108,12 @@ router.get(
     getEmployeeById
 )
 router.post('/', authorizeRoles('MANAGER'), validateEmployeeCreation, createEmployee)
+router.patch(
+    '/:id/account-status',
+    authorizeRoles('MANAGER'),
+    validateEmployeeAccountStatusUpdate,
+    updateEmployeeAccountStatus
+)
 router.put('/:id', authorizeRoles('MANAGER'), validateEmployeeUpdate, updateEmployee)
 router.delete('/:id', authorizeRoles('MANAGER'), validateEmployeeId, deleteEmployee)
 

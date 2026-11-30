@@ -14,7 +14,9 @@ const Employees = () => {
   const [editEmp, setEditEmp] = useState(null)
   const [showCreateModel, setShowCreateModel] = useState(false)
   const [deletingEmployeeId, setDeletingEmployeeId] = useState(null)
+  const [updatingAccountStatusId, setUpdatingAccountStatusId] = useState(null)
   const deleteInProgressRef = useRef(false)
+  const accountStatusInProgressRef = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -166,6 +168,71 @@ const Employees = () => {
     }
   }
 
+  const handleAccountStatusChange = async (employee) => {
+    if (accountStatusInProgressRef.current) {
+      return
+    }
+
+    const nextStatus =
+      employee.account_status === 'ACTIVE'
+        ? 'LOCKED'
+        : employee.account_status === 'LOCKED'
+          ? 'ACTIVE'
+          : null
+    if (!nextStatus) {
+      return
+    }
+
+    const action = nextStatus === 'LOCKED' ? 'Lock' : 'Unlock'
+    const detail =
+      nextStatus === 'LOCKED'
+        ? 'Access will be blocked immediately and all existing sessions will be revoked.'
+        : 'The employee must log in again; previous sessions will not be restored.'
+    const confirmed = window.confirm(
+      `${action} ${employee.full_name || 'this employee'}'s account? ${detail}`,
+    )
+    if (!confirmed) {
+      return
+    }
+
+    accountStatusInProgressRef.current = true
+    setUpdatingAccountStatusId(employee.employee_id)
+
+    try {
+      const response = await api.patch(
+        `/employees/${employee.employee_id}/account-status`,
+        { account_status: nextStatus },
+      )
+      const updatedAccount = response?.data?.data
+
+      if (updatedAccount?.account_status !== nextStatus) {
+        throw new Error('The server did not return the updated account status.')
+      }
+
+      setEmployees((currentEmployees) =>
+        currentEmployees.map((currentEmployee) =>
+          currentEmployee.employee_id === employee.employee_id
+            ? { ...currentEmployee, account_status: updatedAccount.account_status }
+            : currentEmployee,
+        ),
+      )
+      toast.success(
+        nextStatus === 'LOCKED'
+          ? 'Employee account locked.'
+          : 'Employee account unlocked. The employee must log in again.',
+      )
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message ||
+          error.message ||
+          'Unable to update the employee account. Please try again.',
+      )
+    } finally {
+      accountStatusInProgressRef.current = false
+      setUpdatingAccountStatusId(null)
+    }
+  }
+
   return (
     <div className='animate-fade-in'>
       {/* Header */}
@@ -223,8 +290,11 @@ const Employees = () => {
                 employee={emp}
                 onEdit={setEditEmp}
                 onDelete={handleDeleteEmployee}
+                onAccountStatusChange={handleAccountStatusChange}
                 isDeleting={deletingEmployeeId === emp.employee_id}
                 deleteDisabled={deletingEmployeeId !== null}
+                isUpdatingAccountStatus={updatingAccountStatusId === emp.employee_id}
+                accountStatusDisabled={updatingAccountStatusId !== null}
               />
             ))
           )}

@@ -45,3 +45,9 @@ export const employeeUpdateSchema = z
     })
     .strict()
     .refine((employee) => Object.keys(employee).length > 0)
+
+export const employeeAccountStatusUpdateSchema = z
+    .object({
+        account_status: z.enum(['ACTIVE', 'LOCKED']),
+    })
+    .strict()
