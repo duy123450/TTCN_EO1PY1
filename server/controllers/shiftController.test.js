@@ -3,6 +3,7 @@ import test from 'node:test'
 import pool from '../config/db.js'
 import {
     createShift,
+    getShiftById,
     getShifts,
     publishShifts,
     updateShift,
@@ -141,7 +142,74 @@ test('employee schedule retrieval is scoped to the authenticated employee and pu
     assert.equal(response.body.meta.is_published, true)
     assert.match(queries[1].statement, /employee_id = \?/)
     assert.match(queries[1].statement, /shift_status = 'published'/)
+    assert.match(queries[1].statement, /exists \(\s*select 1\s*from weekly_schedules/)
     assert.deepEqual(queries[1].params, ['2026-11-30', '2026-12-06', 42])
+})
+
+test('employee schedule retrieval excludes published-status shifts from unpublished weeks', async (t) => {
+    const queries = []
+    t.mock.method(pool, 'execute', async (sql, params) => {
+        const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+        queries.push({ statement, params })
+        if (statement.startsWith('select e.employee_id from employees e')) {
+            return [[{ employee_id: 42 }]]
+        }
+        if (statement.startsWith('select shift_id')) {
+            return [[]]
+        }
+        if (statement.startsWith('select is_published')) {
+            return [[{ is_published: 0 }]]
+        }
+        throw new Error(`Unexpected shift test SQL: ${statement}`)
+    })
+    const response = makeResponse()
+
+    await getShifts(
+        {
+            user: { user_id: 601, role: 'EMPLOYEE' },
+            validated: {
+                query: {
+                    week_start: '2026-12-07',
+                    week_end: '2026-12-13',
+                },
+            },
+        },
+        response,
+    )
+
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.body.data, [])
+    assert.equal(response.body.meta.is_published, false)
+    assert.match(queries[1].statement, /exists \(\s*select 1\s*from weekly_schedules/)
+})
+
+test('employee cannot retrieve a published-status shift whose week is unpublished by ID', async (t) => {
+    const queries = []
+    t.mock.method(pool, 'execute', async (sql, params) => {
+        const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+        queries.push({ statement, params })
+        if (statement.startsWith('select e.employee_id from employees e')) {
+            return [[{ employee_id: 42 }]]
+        }
+        if (statement.startsWith('select shift_id')) {
+            return [[]]
+        }
+        throw new Error(`Unexpected shift test SQL: ${statement}`)
+    })
+    const response = makeResponse()
+
+    await getShiftById(
+        {
+            user: { user_id: 601, role: 'EMPLOYEE' },
+            validated: { params: { id: 15 } },
+        },
+        response,
+    )
+
+    assert.equal(response.statusCode, 404)
+    assert.match(queries[1].statement, /shift_status = 'published'/)
+    assert.match(queries[1].statement, /exists \(\s*select 1\s*from weekly_schedules/)
+    assert.deepEqual(queries[1].params, [15, 42])
 })
 
 test('publishing an empty week persists the publication marker transactionally', async (t) => {
@@ -304,6 +372,10 @@ test('manager can update a published shift immediately without changing its stat
                     shift_status: 'PUBLISHED',
                 }]]
             }
+            if (statement.startsWith('select is_published from weekly_schedules')) {
+                assert.deepEqual(params, ['2026-12-01', '2026-12-01'])
+                return [[{ is_published: 1 }]]
+            }
             if (statement.startsWith('select shift_id from shifts')) {
                 return [[]]
             }
@@ -347,6 +419,238 @@ test('manager can update a published shift immediately without changing its stat
     assert.equal(committed, true)
     assert.equal(updated, true)
     assert.equal(response.body.data.shift_status, 'PUBLISHED')
+})
+
+test('manager cannot move a published shift into an unpublished week', async (t) => {
+    let updated = false
+    let rolledBack = false
+    const connection = {
+        async beginTransaction() {},
+        async commit() {
+            assert.fail('Move into unpublished week must not commit')
+        },
+        async rollback() {
+            rolledBack = true
+        },
+        release() {},
+        async execute(sql) {
+            const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+            if (statement.startsWith('select employee_id from shifts')) {
+                return [[{ employee_id: 42 }]]
+            }
+            if (statement.startsWith('select e.employee_id, e.employment_status')) {
+                return [[{
+                    employee_id: 42,
+                    employment_status: 'ACTIVE',
+                    account_status: 'ACTIVE',
+                    user_role: 'EMPLOYEE',
+                }]]
+            }
+            if (statement.startsWith('select shift_id, employee_id') && statement.endsWith('for update')) {
+                return [[{
+                    shift_id: 15,
+                    employee_id: 42,
+                    work_date: '2026-12-01',
+                    start_time: '09:00:00',
+                    end_time: '17:00:00',
+                    shift_status: 'PUBLISHED',
+                }]]
+            }
+            if (statement.startsWith('select is_published from weekly_schedules')) {
+                return [[]]
+            }
+            if (statement.startsWith('update shifts set employee_id')) {
+                updated = true
+            }
+            throw new Error(`Unexpected shift test SQL: ${statement}`)
+        },
+    }
+    t.mock.method(pool, 'getConnection', async () => connection)
+    const response = makeResponse()
+
+    await updateShift(
+        {
+            validated: {
+                params: { id: 15 },
+                body: {
+                    employee_id: 42,
+                    work_date: '2026-12-07',
+                    start_time: '10:00',
+                    end_time: '18:00',
+                },
+            },
+        },
+        response,
+    )
+
+    assert.equal(response.statusCode, 409)
+    assert.equal(rolledBack, true)
+    assert.equal(updated, false)
+})
+
+test('manager can move a draft shift into another unpublished week', async (t) => {
+    let updated = false
+    let checkedPublication = false
+    const connection = {
+        async beginTransaction() {},
+        async commit() {},
+        async rollback() {
+            assert.fail('Moving a draft shift must not roll back')
+        },
+        release() {},
+        async execute(sql) {
+            const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+            if (statement.startsWith('select employee_id from shifts')) {
+                return [[{ employee_id: 42 }]]
+            }
+            if (statement.startsWith('select e.employee_id, e.employment_status')) {
+                return [[{
+                    employee_id: 42,
+                    employment_status: 'ACTIVE',
+                    account_status: 'ACTIVE',
+                    user_role: 'EMPLOYEE',
+                }]]
+            }
+            if (statement.startsWith('select shift_id, employee_id') && statement.endsWith('for update')) {
+                return [[{
+                    shift_id: 15,
+                    employee_id: 42,
+                    work_date: '2026-12-01',
+                    start_time: '09:00:00',
+                    end_time: '17:00:00',
+                    shift_status: 'DRAFT',
+                }]]
+            }
+            if (statement.startsWith('select is_published from weekly_schedules')) {
+                checkedPublication = true
+                return [[]]
+            }
+            if (statement.startsWith('select shift_id from shifts')) {
+                return [[]]
+            }
+            if (statement.startsWith('update shifts set employee_id')) {
+                updated = true
+                return [{ affectedRows: 1 }]
+            }
+            if (statement.startsWith('select shift_id, employee_id')) {
+                return [[{
+                    shift_id: 15,
+                    employee_id: 42,
+                    work_date: '2026-12-07',
+                    start_time: '10:00:00',
+                    end_time: '18:00:00',
+                    shift_status: 'DRAFT',
+                }]]
+            }
+            throw new Error(`Unexpected shift test SQL: ${statement}`)
+        },
+    }
+    t.mock.method(pool, 'getConnection', async () => connection)
+    const response = makeResponse()
+
+    await updateShift(
+        {
+            validated: {
+                params: { id: 15 },
+                body: {
+                    employee_id: 42,
+                    work_date: '2026-12-07',
+                    start_time: '10:00',
+                    end_time: '18:00',
+                },
+            },
+        },
+        response,
+    )
+
+    assert.equal(response.statusCode, 200)
+    assert.equal(updated, true)
+    assert.equal(checkedPublication, false)
+    assert.equal(response.body.data.shift_status, 'DRAFT')
+})
+
+test('publishing a draft destination week makes its shifts visible to the employee', async (t) => {
+    let destinationPublished = false
+    let shiftPublished = false
+    const connection = {
+        async beginTransaction() {},
+        async commit() {},
+        async rollback() {
+            assert.fail('Valid schedule publication must not roll back')
+        },
+        release() {},
+        async execute(sql) {
+            const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+            if (statement.startsWith('update shifts s')) {
+                shiftPublished = true
+                return [{ affectedRows: 1 }]
+            }
+            if (statement.startsWith('update weekly_schedules')) {
+                destinationPublished = true
+                return [{ affectedRows: 1 }]
+            }
+            return [{ affectedRows: 1 }]
+        },
+    }
+    t.mock.method(pool, 'getConnection', async () => connection)
+    const publishResponse = makeResponse()
+
+    await publishShifts(
+        {
+            user: { user_id: 702 },
+            validated: {
+                body: {
+                    week_start: '2026-12-07',
+                    week_end: '2026-12-13',
+                },
+            },
+        },
+        publishResponse,
+    )
+
+    assert.equal(publishResponse.statusCode, 200)
+    assert.equal(shiftPublished, true)
+    assert.equal(destinationPublished, true)
+
+    t.mock.method(pool, 'execute', async (sql) => {
+        const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+        if (statement.startsWith('select e.employee_id from employees e')) {
+            return [[{ employee_id: 42 }]]
+        }
+        if (statement.startsWith('select shift_id')) {
+            assert.match(statement, /exists \(\s*select 1\s*from weekly_schedules/)
+            return shiftPublished && destinationPublished
+                ? [[{
+                      shift_id: 15,
+                      employee_id: 42,
+                      work_date: '2026-12-07',
+                      shift_status: 'PUBLISHED',
+                  }]]
+                : [[]]
+        }
+        if (statement.startsWith('select is_published')) {
+            return [[{ is_published: destinationPublished ? 1 : 0 }]]
+        }
+        throw new Error(`Unexpected shift test SQL: ${statement}`)
+    })
+    const employeeResponse = makeResponse()
+
+    await getShifts(
+        {
+            user: { user_id: 601, role: 'EMPLOYEE' },
+            validated: {
+                query: {
+                    week_start: '2026-12-07',
+                    week_end: '2026-12-13',
+                },
+            },
+        },
+        employeeResponse,
+    )
+
+    assert.equal(employeeResponse.statusCode, 200)
+    assert.equal(employeeResponse.body.data.length, 1)
+    assert.equal(employeeResponse.body.data[0].shift_status, 'PUBLISHED')
 })
 
 test('publishing a week moves saved draft shifts to published', async (t) => {
