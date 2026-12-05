@@ -8,7 +8,7 @@ const formatCheckInTime = (value) => {
   )
   const date = mysqlDate
     ? new Date(
-        `${mysqlDate[1]}-${mysqlDate[2]}-${mysqlDate[3]}T${mysqlDate[4]}:${mysqlDate[5]}:${mysqlDate[6] ?? '00'}+07:00`,
+        `${mysqlDate[1]}-${mysqlDate[2]}-${mysqlDate[3]}T${mysqlDate[4]}:${mysqlDate[5]}:${mysqlDate[6] ?? '00'}Z`,
       )
     : new Date(value)
   if (Number.isNaN(date.getTime())) return 'time unavailable'

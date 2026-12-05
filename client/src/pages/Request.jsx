@@ -1,58 +1,176 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PlusIcon } from 'lucide-react'
 import { useOutletContext } from 'react-router-dom'
-import {
-  dummyEmployeeData,
-  dummyProfileData,
-  dummyUsersData,
-} from '../assets/mockup-data'
+import api from '../api/axios'
+import { useAuth } from '../context/AuthContext'
 import ApplyRequestModal from '../components/leave/ApplyRequestModal'
 import RequestHistory from '../components/leave/RequestHistory'
 import { useAttendancePreview } from '../context/AttendancePreviewContext'
 
 const Request = () => {
   const { role } = useOutletContext()
+  const { user } = useAuth()
   const {
     attendanceRecords,
-    correctionAudit,
-    correctionTargets,
     requests,
     reviewRequest,
     submitRequest,
   } = useAttendancePreview()
   const [showModel, setShowModel] = useState(false)
-  const employee = dummyEmployeeData.find(
-    (record) => record.user_id === dummyProfileData.user_id,
-  )
+  const [attendanceOptions, setAttendanceOptions] = useState([])
+  const [correctionRequests, setCorrectionRequests] = useState([])
+  const [loadingCorrections, setLoadingCorrections] = useState(true)
+  const [correctionError, setCorrectionError] = useState('')
+  const [correctionStatus, setCorrectionStatus] = useState('')
+  const [correctionAudit, setCorrectionAudit] = useState([])
   const isManager = role === 'MANAGER'
-  // Temporary preview assumption, not authenticated identity; replace with the logged-in manager ID.
-  const managerUsers = dummyUsersData.filter((user) => user.role === role)
-  const managerUser =
-    isManager && managerUsers.length === 1 && managerUsers[0].user_id != null
-      ? managerUsers[0]
-      : null
-  const ownRequests = requests.filter(
-    (request) => request.employee_id === employee?.employee_id,
+
+  const loadCorrections = useCallback(async (status = '') => {
+    setLoadingCorrections(true)
+    setCorrectionError('')
+    try {
+      const response = isManager
+        ? await api.get('/attendance/corrections', {
+            params: status ? { status } : {},
+          })
+        : await api.get('/attendance/corrections/me', {
+            params: status ? { status } : {},
+          })
+      if (!Array.isArray(response?.data?.data)) {
+        throw new Error('The server returned invalid correction requests.')
+      }
+      setCorrectionRequests(response.data.data)
+    } catch (error) {
+      setCorrectionError(
+        error?.response?.data?.message ||
+        error.message ||
+        'Unable to load correction requests.',
+      )
+    } finally {
+      setLoadingCorrections(false)
+    }
+  }, [isManager])
+
+  const loadCorrectionAudit = useCallback(async () => {
+    if (!isManager) return
+    try {
+      const response = await api.get('/attendance/corrections/audit')
+      if (Array.isArray(response?.data?.data)) {
+        setCorrectionAudit(response.data.data)
+      }
+    } catch (error) {
+      setCorrectionError(
+        error?.response?.data?.message ||
+        error.message ||
+        'Unable to load correction audit history.',
+      )
+    }
+  }, [isManager])
+
+  useEffect(() => {
+    if (!user || !role) return
+    let active = true
+    Promise.resolve().then(async () => {
+      if (!active) return
+      await loadCorrections(correctionStatus)
+      if (isManager) {
+        await loadCorrectionAudit()
+      }
+      if (role === 'EMPLOYEE') {
+        try {
+          const attendanceResponse = await api.get('/attendance')
+          if (Array.isArray(attendanceResponse?.data?.data)) {
+            setAttendanceOptions(attendanceResponse.data.data)
+          }
+        } catch (error) {
+          setCorrectionError(
+            error?.response?.data?.message ||
+            error.message ||
+            'Unable to load your attendance records.',
+          )
+        }
+      } else if (role === 'MANAGER') {
+        setAttendanceOptions([])
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [correctionStatus, isManager, loadCorrectionAudit, loadCorrections, role, user])
+
+  const previewRequests = useMemo(
+    () => requests.filter(
+      (request) => request.request_type !== 'ATTENDANCE_CORRECTION',
+    ),
+    [requests],
   )
-  const visibleRequests = isManager ? requests : ownRequests
-  const visibleAttendance = attendanceRecords.filter(
-    (record) => record.employee_id === employee?.employee_id,
-  )
-  const visibleAuditRequestIds = useMemo(
-    () => new Set(visibleRequests.map((request) => request.request_id)),
-    [visibleRequests],
-  )
-  const visibleCorrectionAudit = correctionAudit.filter((entry) =>
-    visibleAuditRequestIds.has(entry.request_id),
+  const visibleRequests = useMemo(
+    () => [...previewRequests, ...correctionRequests],
+    [previewRequests, correctionRequests],
   )
 
-  const handleSubmit = (requestData, attendanceId) =>
-    employee
-      ? submitRequest(requestData, employee.employee_id, attendanceId)
-      : { ok: false, message: 'No employee record is available.' }
+  const handleSubmit = async (requestData, attendanceId) => {
+    if (requestData.request_type !== 'ATTENDANCE_CORRECTION') {
+      return submitRequest(requestData, attendanceRecords[0]?.employee_id, attendanceId)
+    }
 
-  const handleReview = (requestId, status) =>
-    reviewRequest(requestId, status, managerUser?.user_id)
+    const body = {
+      attendance_id: Number(attendanceId),
+      reason: requestData.reason,
+      ...(requestData.check_in
+        ? { check_in: new Date(`${requestData.check_in}:00+07:00`).toISOString() }
+        : {}),
+      ...(requestData.check_out
+        ? { check_out: new Date(`${requestData.check_out}:00+07:00`).toISOString() }
+        : {}),
+    }
+
+    if (!body.check_in && !body.check_out) {
+      return { ok: false, message: 'At least one proposed timestamp is required.' }
+    }
+    try {
+      await api.post('/attendance/corrections', body)
+      await loadCorrections(correctionStatus)
+      return { ok: true }
+    } catch (error) {
+      return {
+        ok: false,
+        message:
+          error?.response?.data?.message ||
+          error.message ||
+          'Unable to submit the correction request.',
+      }
+    }
+  }
+
+  const handleReview = async (requestId, status, rejectionReason = '') => {
+    const correction = correctionRequests.find(
+      (request) => request.request_id === requestId,
+    )
+    if (!correction) {
+      return reviewRequest(requestId, status, user?.user_id)
+    }
+
+    try {
+      const endpoint =
+        status === 'APPROVED'
+          ? `/attendance/corrections/${requestId}/approve`
+          : `/attendance/corrections/${requestId}/reject`
+      await api.post(endpoint, status === 'REJECTED'
+        ? { reason: rejectionReason }
+        : {})
+      await loadCorrections(correctionStatus)
+      return { ok: true }
+    } catch (error) {
+      return {
+        ok: false,
+        message:
+          error?.response?.data?.message ||
+          error.message ||
+          'Unable to review the correction request.',
+      }
+    }
+  }
 
   if (role !== 'MANAGER' && role !== 'EMPLOYEE') {
     return (
@@ -73,43 +191,53 @@ const Request = () => {
         </p>
       </header>
 
-      <p className='rounded-lg border border-gold/30 bg-gold-light/40 px-4 py-3 text-sm text-text-secondary'>
-        Preview only: changes are kept in memory and reset when the page reloads.
-      </p>
+      {(loadingCorrections || correctionError) && (
+        <p
+          className={`rounded-lg px-4 py-3 text-sm ${
+            correctionError
+              ? 'border border-rose-200 bg-rose-50 text-rose-700'
+              : 'border border-gold/30 bg-gold-light/40 text-text-secondary'
+          }`}
+        >
+          {correctionError || 'Loading correction requests...'}
+        </p>
+      )}
 
       {!isManager && (
         <div className='mb-6'>
-          {employee ? (
-            <button
-              onClick={() => setShowModel(true)}
-              className='btn-primary inline-flex items-center gap-2'
-            >
-              <PlusIcon className='size-4' />
-              Submit a request
-            </button>
-          ) : (
-            <p className='text-sm text-text-secondary'>
-              No employee record is available for the current profile.
-            </p>
-          )}
+          <button
+            onClick={() => setShowModel(true)}
+            className='btn-primary inline-flex items-center gap-2'
+          >
+            <PlusIcon className='size-4' />
+            Submit a request
+          </button>
         </div>
       )}
 
       <RequestHistory
         requests={visibleRequests}
-        employees={dummyEmployeeData}
-        users={dummyUsersData}
         isManager={isManager}
         onReview={handleReview}
-        correctionTargets={correctionTargets}
-        correctionAudit={visibleCorrectionAudit}
+        statusFilter={correctionStatus}
+        onStatusFilter={(status) => {
+          setCorrectionStatus(status)
+          loadCorrections(status)
+        }}
+        correctionTargets={Object.fromEntries(
+          correctionRequests.map((request) => [
+            request.request_id,
+            request.attendance_id,
+          ]),
+        )}
+        correctionAudit={correctionAudit}
       />
       {!isManager && (
         <ApplyRequestModal
           open={showModel}
           onClose={() => setShowModel(false)}
           onSubmit={handleSubmit}
-          attendanceRecords={visibleAttendance}
+          attendanceRecords={attendanceOptions}
         />
       )}
     </div>

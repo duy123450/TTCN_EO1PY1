@@ -69,7 +69,7 @@ async function seedDatabase() {
             const [userResult] = await connection.execute(
                 `INSERT INTO users
                     (username, password_hash, role, account_status, created_at, updated_at)
-                 VALUES (?, ?, ?, 'ACTIVE', NOW(), NOW())`,
+                 VALUES (?, ?, ?, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
                 [user.username, passwordHash, user.role]
             )
 
@@ -107,24 +107,24 @@ async function seedDatabase() {
                 username: 'employee.pt1',
                 start: '08:00:00',
                 end: '12:00:00',
-                checkIn: '08:03:00',
-                checkOut: '12:00:00',
+                checkIn: '01:03:00',
+                checkOut: '05:00:00',
                 minutes: 237
             },
             {
                 username: 'employee.pt2',
                 start: '12:00:00',
                 end: '16:00:00',
-                checkIn: '12:00:00',
-                checkOut: '16:05:00',
+                checkIn: '05:00:00',
+                checkOut: '09:05:00',
                 minutes: 245
             },
             {
                 username: 'employee.ft1',
                 start: '08:00:00',
                 end: '16:00:00',
-                checkIn: '08:00:00',
-                checkOut: '16:00:00',
+                checkIn: '01:00:00',
+                checkOut: '09:00:00',
                 minutes: 480
             }
         ]
@@ -136,7 +136,7 @@ async function seedDatabase() {
                 `INSERT INTO shifts
                     (employee_id, work_date, start_time, end_time,
                      shift_status, created_at)
-                 VALUES (?, '2026-11-16', ?, ?, 'PUBLISHED', NOW())`,
+                 VALUES (?, '2026-11-16', ?, ?, 'PUBLISHED', UTC_TIMESTAMP())`,
                 [employeeId, shift.start, shift.end]
             )
 

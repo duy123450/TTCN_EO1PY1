@@ -5,6 +5,9 @@ import {
     attendanceCheckOutBodySchema,
     employeeAttendanceQuerySchema,
     managerAttendanceQuerySchema,
+    submitAttendanceCorrectionSchema,
+    correctionListQuerySchema,
+    rejectAttendanceCorrectionSchema,
 } from './attendanceSchema.js'
 
 test('check-in accepts a positive safe shift ID and rejects invalid or extra fields', () => {
@@ -76,6 +79,83 @@ test('employee date filters validate while supplied employee IDs remain untruste
         employeeAttendanceQuerySchema.safeParse({
             start_date: '2026-11-20',
             end_date: '2026-11-19',
+        }).success,
+        false,
+    )
+})
+
+test('attendance correction validation requires an attendance ID, reason, and timestamp', () => {
+    assert.equal(
+        submitAttendanceCorrectionSchema.safeParse({
+            attendance_id: 12,
+            check_in: '2026-11-20T08:00:00+07:00',
+            reason: 'Clocked in late',
+        }).success,
+        true,
+    )
+    assert.equal(
+        submitAttendanceCorrectionSchema.safeParse({
+            attendance_id: 12,
+            check_out: '2026-11-20T16:00:00+07:00',
+            reason: 'Forgot to check out',
+        }).success,
+        true,
+    )
+    for (const body of [
+        { attendance_id: 12, reason: 'Missing proposed timestamp' },
+        { attendance_id: 12, reason: '' },
+        { attendance_id: 12, check_in: '2026-11-20 08:00:00', reason: 'No timezone' },
+        { attendance_id: 12, check_in: '2026-11-20T08:00:00Z', reason: 'X', extra: true },
+    ]) {
+        assert.equal(
+            submitAttendanceCorrectionSchema.safeParse(body).success,
+            false,
+        )
+    }
+})
+
+test('correction list status and rejection reason validation', () => {
+    assert.equal(
+        correctionListQuerySchema.safeParse({ status: 'PENDING' }).success,
+        true,
+    )
+    assert.equal(
+        correctionListQuerySchema.safeParse({ status: 'UNKNOWN' }).success,
+        false,
+    )
+    assert.equal(
+        rejectAttendanceCorrectionSchema.safeParse({ reason: 'Incorrect times' }).success,
+        true,
+    )
+    assert.equal(
+        rejectAttendanceCorrectionSchema.safeParse({ reason: '   ' }).success,
+        false,
+    )
+})
+
+test('timezone correction timestamps accept UTC and Vietnam offsets but reject null timestamp payloads', () => {
+    assert.equal(
+        submitAttendanceCorrectionSchema.safeParse({
+            attendance_id: 12,
+            check_in: '2026-11-20T08:00:00Z',
+            reason: 'UTC timestamp',
+        }).success,
+        true,
+    )
+    assert.equal(
+        submitAttendanceCorrectionSchema.safeParse({
+            attendance_id: 12,
+            check_out: '2026-11-20T16:30:00+07:00',
+            reason: 'Vietnam timestamp',
+        }).success,
+        true,
+    )
+    assert.equal(
+        submitAttendanceCorrectionSchema.safeParse({
+            attendance_id: 12,
+            check_in: null,
+            check_out: null,
+            reason: 'Null timestamps',
         }).success,
         false,
     )

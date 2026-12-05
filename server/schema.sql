@@ -137,21 +137,42 @@ CREATE TABLE IF NOT EXISTS REQUESTS (
     request_id INT NOT NULL AUTO_INCREMENT,
     employee_id INT NOT NULL,
     request_type ENUM('LEAVE', 'OVERTIME', 'ATTENDANCE_CORRECTION') NOT NULL,
-    start_time DATETIME NOT NULL,
-    end_time DATETIME NOT NULL,
+    attendance_id INT NULL,
+    start_time DATETIME NULL,
+    end_time DATETIME NULL,
+    proposed_check_in DATETIME NULL,
+    proposed_check_out DATETIME NULL,
     reason TEXT,
+    rejection_reason TEXT NULL,
     status ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
     reviewed_by INT NULL,
     reviewed_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    pending_correction_key INT GENERATED ALWAYS AS (
+        CASE
+            WHEN request_type = 'ATTENDANCE_CORRECTION'
+             AND status = 'PENDING'
+             AND attendance_id IS NOT NULL
+            THEN attendance_id
+            ELSE NULL
+        END
+    ) STORED,
     PRIMARY KEY (request_id),
     KEY idx_requests_employee_status (employee_id, status),
     KEY idx_requests_reviewer (reviewed_by),
+    KEY idx_requests_attendance_status (attendance_id, status),
+    UNIQUE KEY uq_requests_one_pending_correction (pending_correction_key),
     CONSTRAINT fk_requests_employee
         FOREIGN KEY (employee_id) REFERENCES EMPLOYEES(employee_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT chk_requests_time_order
-        CHECK (end_time > start_time),
+        CHECK (
+            (start_time IS NULL OR end_time IS NULL)
+            OR end_time > start_time
+        ),
+    CONSTRAINT fk_requests_attendance
+        FOREIGN KEY (attendance_id) REFERENCES ATTENDANCE(attendance_id)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
     CONSTRAINT chk_processed_request_review
         CHECK (
             status = 'PENDING'
@@ -310,6 +331,49 @@ BEGIN
         ) THEN
             SIGNAL SQLSTATE '45000'
                 SET MESSAGE_TEXT = 'Employee already has an open attendance record';
+        END IF;
+    END IF;
+END$$
+
+CREATE TRIGGER trg_requests_one_pending_correction_insert
+BEFORE INSERT ON REQUESTS
+FOR EACH ROW
+BEGIN
+    IF NEW.request_type = 'ATTENDANCE_CORRECTION'
+       AND NEW.status = 'PENDING'
+       AND NEW.attendance_id IS NOT NULL
+    THEN
+        IF EXISTS (
+            SELECT 1
+            FROM REQUESTS
+            WHERE attendance_id = NEW.attendance_id
+              AND request_type = 'ATTENDANCE_CORRECTION'
+              AND status = 'PENDING'
+        ) THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Attendance record already has a pending correction request';
+        END IF;
+    END IF;
+END$$
+
+CREATE TRIGGER trg_requests_one_pending_correction_update
+BEFORE UPDATE ON REQUESTS
+FOR EACH ROW
+BEGIN
+    IF NEW.request_type = 'ATTENDANCE_CORRECTION'
+       AND NEW.status = 'PENDING'
+       AND NEW.attendance_id IS NOT NULL
+    THEN
+        IF EXISTS (
+            SELECT 1
+            FROM REQUESTS
+            WHERE attendance_id = NEW.attendance_id
+              AND request_type = 'ATTENDANCE_CORRECTION'
+              AND status = 'PENDING'
+              AND request_id <> OLD.request_id
+        ) THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Attendance record already has a pending correction request';
         END IF;
     END IF;
 END$$

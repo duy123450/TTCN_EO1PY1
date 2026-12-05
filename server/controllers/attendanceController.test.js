@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import pool from '../config/db.js'
-import { checkIn, checkOut, getAttendance } from './attendanceController.js'
+import {
+    checkIn,
+    checkOut,
+    getAttendance,
+    getMyCorrections,
+} from './attendanceController.js'
 
 const makeResponse = () => ({
     statusCode: 200,
@@ -145,7 +150,7 @@ test('check-in creates an incomplete record using the authenticated employee and
     const insert = state.statements.find((entry) =>
         entry.statement.startsWith('insert into attendance'),
     )
-    assert.match(insert.statement, /current_timestamp/)
+    assert.match(insert.statement, /utc_timestamp/)
     assert.deepEqual(insert.params, [12, 4])
     assert.equal(state.committed, true)
     assert.equal(state.released, true)
@@ -231,7 +236,7 @@ test('check-out stores server time, floors elapsed full minutes, and sets VALID'
         entry.statement.startsWith('update attendance'),
     )
     assert.match(update.statement, /floor\(\s*timestampdiff\(second/)
-    assert.match(update.statement, /current_timestamp/)
+    assert.match(update.statement, /utc_timestamp/)
     assert.equal(state.committed, true)
 })
 
@@ -297,11 +302,11 @@ test('employee retrieval ignores a supplied employee ID and scopes results to th
     const listing = statements[1]
     assert.equal(response.statusCode, 200)
     assert.match(listing.statement, /employee_id = \?/)
-    assert.deepEqual(listing.params, [12, '2026-11-01', '2026-11-30'])
+    assert.deepEqual(listing.params, [12, '2026-10-31 17:00:00', '2026-11-30 17:00:00'])
     assert.equal(listing.params.includes('999'), false)
 })
 
-test('manager retrieval supports unfiltered and employee-filtered attendance', async (t) => {
+test('manager retrieval supports filters and Vietnam date boundaries', async (t) => {
     const statements = []
     t.mock.method(pool, 'execute', async (sql, params) => {
         statements.push({
@@ -326,6 +331,38 @@ test('manager retrieval supports unfiltered and employee-filtered attendance', a
     }, filteredResponse)
     assert.match(statements[1].statement, /employee_id = \?/)
     assert.match(statements[1].statement, /employee_id in \(/)
-    assert.match(statements[1].statement, /date\(check_in\) >= \?/)
-    assert.deepEqual(statements[1].params, [12, '2026-11-20'])
+    assert.match(statements[1].statement, /check_in >= \?/)
+    assert.match(statements[1].statement, /check_in < \?/)
+    assert.ok(statements[1].statement.indexOf('check_in >= ?')
+        < statements[1].statement.indexOf('check_in < ?'))
+    assert.deepEqual(statements[1].params, [
+        12,
+        '2026-11-19 17:00:00',
+        '2026-11-20 17:00:00',
+    ])
+})
+
+test('employee correction history filters by employee, status, and correction type', async (t) => {
+    const statements = []
+    t.mock.method(pool, 'execute', async (sql, params) => {
+        const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+        statements.push({ statement, params })
+        if (statement.startsWith('select e.employee_id from users')) {
+            return [[{ employee_id: 12 }]]
+        }
+        return [[]]
+    })
+    const response = makeResponse()
+
+    await getMyCorrections({
+        user: { user_id: 101, role: 'EMPLOYEE' },
+        validated: { query: { status: 'PENDING' } },
+    }, response)
+
+    assert.equal(response.statusCode, 200)
+    assert.equal(statements.length, 2)
+    assert.match(statements[1].statement, /r\.employee_id = \?/)
+    assert.match(statements[1].statement, /r\.request_type = 'attendance_correction'/)
+    assert.match(statements[1].statement, /r\.status = \?/)
+    assert.deepEqual(statements[1].params, [12, 'PENDING'])
 })

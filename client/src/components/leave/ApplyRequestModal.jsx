@@ -5,6 +5,8 @@ const initialForm = {
   request_type: 'LEAVE',
   start_time: '',
   end_time: '',
+  proposed_check_in: '',
+  proposed_check_out: '',
   reason: '',
 }
 
@@ -67,8 +69,40 @@ const ApplyRequestModal = ({
     setSubmitError('')
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (form.request_type === 'ATTENDANCE_CORRECTION') {
+      if (!form.proposed_check_in && !form.proposed_check_out) {
+        setDateRangeError(true)
+        return
+      }
+      if (
+        !attendanceRecords.some(
+          (record) => record.attendance_id === Number(selectedAttendanceId),
+        )
+      ) {
+        setSubmitError('Select an attendance record to correct.')
+        return
+      }
+      const correctionForm = {
+        request_type: form.request_type,
+        check_in: form.proposed_check_in,
+        check_out: form.proposed_check_out,
+        reason: form.reason,
+      }
+      const result = await onSubmit(correctionForm, selectedAttendanceId)
+      if (!result?.ok) {
+        setSubmitError(result?.message ?? 'The request could not be submitted.')
+        return
+      }
+      setForm({ ...initialForm })
+      setDateRangeError(false)
+      setSelectedAttendanceId('')
+      setSubmitError('')
+      onClose()
+      return
+    }
+
     const startTime = parseDateTime(form.start_time)?.getTime()
     const endTime = parseDateTime(form.end_time)?.getTime()
 
@@ -183,40 +217,75 @@ const ApplyRequestModal = ({
             </div>
           )}
 
-          <div>
-            <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
-              <CalendarDays className='h-4 w-4 text-slate-400' /> Duration
-            </label>
-            <div className='grid grid-cols-2 gap-4'>
-              <div>
-                <span className='mb-1 block text-xs text-slate-400'>From</span>
-                <input
-                  type='datetime-local'
-                  name='start_time'
-                  value={form.start_time}
-                  onChange={updateField}
-                  required
-                />
+          {form.request_type === 'ATTENDANCE_CORRECTION' ? (
+            <div>
+              <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
+                <CalendarDays className='h-4 w-4 text-slate-400' />
+                Proposed attendance times
+              </label>
+              <div className='grid grid-cols-2 gap-4'>
+                <div>
+                  <span className='mb-1 block text-xs text-slate-400'>Check-in</span>
+                  <input
+                    type='datetime-local'
+                    name='proposed_check_in'
+                    value={form.proposed_check_in}
+                    onChange={updateField}
+                  />
+                </div>
+                <div>
+                  <span className='mb-1 block text-xs text-slate-400'>Check-out</span>
+                  <input
+                    type='datetime-local'
+                    name='proposed_check_out'
+                    value={form.proposed_check_out}
+                    onChange={updateField}
+                    min={form.proposed_check_in || undefined}
+                  />
+                </div>
               </div>
-              <div>
-                <span className='mb-1 block text-xs text-slate-400'>To</span>
-                <input
-                  type='datetime-local'
-                  name='end_time'
-                  value={form.end_time}
-                  onChange={updateField}
-                  min={form.start_time || undefined}
-                  required
-                />
-              </div>
+              {dateRangeError && (
+                <p role='alert' className='mt-2 text-sm text-rose-600'>
+                  Enter at least one proposed check-in or check-out time.
+                </p>
+              )}
             </div>
-            {dateRangeError && (
-              <p role='alert' className='mt-2 text-sm text-rose-600'>
-                Enter valid times, and make sure the end time is later than the
-                start time.
-              </p>
-            )}
-          </div>
+          ) : (
+            <div>
+              <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
+                <CalendarDays className='h-4 w-4 text-slate-400' /> Duration
+              </label>
+              <div className='grid grid-cols-2 gap-4'>
+                <div>
+                  <span className='mb-1 block text-xs text-slate-400'>From</span>
+                  <input
+                    type='datetime-local'
+                    name='start_time'
+                    value={form.start_time}
+                    onChange={updateField}
+                    required
+                  />
+                </div>
+                <div>
+                  <span className='mb-1 block text-xs text-slate-400'>To</span>
+                  <input
+                    type='datetime-local'
+                    name='end_time'
+                    value={form.end_time}
+                    onChange={updateField}
+                    min={form.start_time || undefined}
+                    required
+                  />
+                </div>
+              </div>
+              {dateRangeError && (
+                <p role='alert' className='mt-2 text-sm text-rose-600'>
+                  Enter valid times, and make sure the end time is later than the
+                  start time.
+                </p>
+              )}
+            </div>
+          )}
 
           <div>
             <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
