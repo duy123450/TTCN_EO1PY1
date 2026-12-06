@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../api/axios'
 
@@ -23,7 +23,7 @@ const AdminDashboard = () => {
   const [statusDrafts, setStatusDrafts] = useState({})
   const [updatingId, setUpdatingId] = useState(null)
 
-  const loadManagers = async () => {
+  const loadManagers = useCallback(async (isActive = () => true) => {
     setLoading(true)
     setLoadError('')
     try {
@@ -32,49 +32,30 @@ const AdminDashboard = () => {
       if (!Array.isArray(records)) {
         throw new Error('The server returned an invalid manager account list.')
       }
-      setManagers(records)
-      setStatusDrafts({})
+      if (isActive()) {
+        setManagers(records)
+        setStatusDrafts({})
+      }
     } catch (error) {
-      setLoadError(
-        error?.response?.data?.message ||
-          error.message ||
-          'Unable to load manager accounts.',
-      )
+      if (isActive()) {
+        setLoadError(
+          error?.response?.data?.message ||
+            error.message ||
+            'Unable to load manager accounts.',
+        )
+      }
     } finally {
-      setLoading(false)
+      if (isActive()) setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     let active = true
-    const fetchManagers = async () => {
-      try {
-        const response = await api.get('/admin/managers')
-        const records = response?.data?.data
-        if (!Array.isArray(records)) {
-          throw new Error('The server returned an invalid manager account list.')
-        }
-        if (active) {
-          setManagers(records)
-          setLoadError('')
-        }
-      } catch (error) {
-        if (active) {
-          setLoadError(
-            error?.response?.data?.message ||
-              error.message ||
-              'Unable to load manager accounts.',
-          )
-        }
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    fetchManagers()
+    void loadManagers(() => active)
     return () => {
       active = false
     }
-  }, [])
+  }, [loadManagers])
 
   const handleCreateManager = async (event) => {
     event.preventDefault()
