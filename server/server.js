@@ -3,6 +3,7 @@ import cors from 'cors'
 import pool from './config/db.js'
 
 import authRoutes from './routes/authRoutes.js'
+import managerAccountRoutes from './routes/managerAccountRoutes.js'
 import employeeRoutes from './routes/employeeRoutes.js'
 import shiftRoutes from './routes/shiftRoutes.js'
 import availabilityRoutes from './routes/availabilityRoutes.js'
@@ -41,6 +42,7 @@ app.use(
 app.use(express.json())
 
 app.use('/api/auth', authRoutes)
+app.use('/api/admin/managers', managerAccountRoutes)
 app.use('/api/employees', employeeRoutes)
 app.use('/api/shifts', shiftRoutes)
 app.use('/api/availability', availabilityRoutes)
