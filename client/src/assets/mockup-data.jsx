@@ -190,18 +190,6 @@ export const dummyRequestData = [
     created_at: '2026-11-08 10:00:00',
   },
   {
-    request_id: 2,
-    employee_id: 1,
-    request_type: 'OVERTIME',
-    start_time: '2026-11-11 14:00:00',
-    end_time: '2026-11-11 16:00:00',
-    reason: 'Demo overtime request',
-    status: 'PENDING',
-    reviewed_by: null,
-    reviewed_at: null,
-    created_at: '2026-11-08 10:30:00',
-  },
-  {
     request_id: 3,
     employee_id: 1,
     request_type: 'ATTENDANCE_CORRECTION',

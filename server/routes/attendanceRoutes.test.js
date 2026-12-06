@@ -27,7 +27,8 @@ const makeToken = (role) => {
 }
 
 const startTestServer = async (t) => {
-    t.mock.method(pool, 'execute', async (_sql, [userId]) => {
+    t.mock.method(pool, 'execute', async (_sql, params = []) => {
+        const [userId] = params
         const role = Object.entries(userIdByRole).find(
             ([, id]) => id === userId,
         )?.[0]
@@ -151,4 +152,65 @@ test('attendance routes reject invalid bodies and date filters before accessing 
         success: false,
         message: 'Invalid attendance filters',
     })
+})
+
+test('attendance correction routes enforce employee and manager roles', async (t) => {
+    const employeeToken = makeToken('EMPLOYEE')
+    const managerToken = makeToken('MANAGER')
+    const baseUrl = await startTestServer(t)
+
+    const managerSubmit = await fetch(
+        `${baseUrl}/api/attendance/corrections`,
+        {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${managerToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                attendance_id: 12,
+                check_in: '2026-11-20T08:00:00+07:00',
+                reason: 'Correction',
+            }),
+        },
+    )
+    assert.equal(managerSubmit.status, 403)
+
+    const employeeReview = await fetch(
+        `${baseUrl}/api/attendance/corrections/12/approve`,
+        {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${employeeToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: '{}',
+        },
+    )
+    assert.equal(employeeReview.status, 403)
+
+    const invalidSubmission = await fetch(
+        `${baseUrl}/api/attendance/corrections`,
+        {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${employeeToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ attendance_id: 12, reason: 'Missing timestamp' }),
+        },
+    )
+    assert.equal(invalidSubmission.status, 400)
+
+    const employeeAudit = await fetch(
+        `${baseUrl}/api/attendance/corrections/audit`,
+        { headers: { Authorization: `Bearer ${employeeToken}` } },
+    )
+    assert.equal(employeeAudit.status, 403)
+
+    const managerAudit = await fetch(
+        `${baseUrl}/api/attendance/corrections/audit`,
+        { headers: { Authorization: `Bearer ${managerToken}` } },
+    )
+    assert.equal(managerAudit.status, 200)
 })

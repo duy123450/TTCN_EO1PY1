@@ -10,6 +10,7 @@ import AttendanceHistory from '../components/attendance/AttendanceHistory'
 import AttendanceStats from '../components/attendance/AttendanceStats'
 import CheckInButton from '../components/attendance/CheckInButton'
 import ManagerAttendanceView from '../components/attendance/ManagerAttendanceView'
+import ApplyRequestModal from '../components/leave/ApplyRequestModal'
 
 const getVietnamDateKey = (date = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -77,6 +78,8 @@ const Attendance = () => {
   const [managerShifts, setManagerShifts] = useState([])
   const [loading, setLoading] = useState(true)
   const [actionProcessing, setActionProcessing] = useState(false)
+  const [overtimeSuggestion, setOvertimeSuggestion] = useState(null)
+  const [showOvertimeSuggestion, setShowOvertimeSuggestion] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [employeeStartDate, setEmployeeStartDate] = useState('')
   const [employeeEndDate, setEmployeeEndDate] = useState('')
@@ -282,8 +285,13 @@ const Attendance = () => {
     if (actionProcessing) return
     setActionProcessing(true)
     try {
-      await api.post('/attendance/check-out', {})
+      const response = await api.post('/attendance/check-out', {})
       await loadEmployeeAttendance(employeeStartDate, employeeEndDate)
+      const suggestion = response?.data?.overtime_suggestion
+      if (suggestion?.start_time && suggestion?.end_time) {
+        setOvertimeSuggestion(suggestion)
+        setShowOvertimeSuggestion(true)
+      }
       return { ok: true, message: 'Check-out recorded successfully.' }
     } catch (error) {
       return {
@@ -292,6 +300,25 @@ const Attendance = () => {
       }
     } finally {
       setActionProcessing(false)
+    }
+  }
+
+  const handleOvertimeSubmit = async (requestData) => {
+    try {
+      await api.post('/overtime-requests', {
+        start_time: requestData.start_time,
+        end_time: requestData.end_time,
+        reason: requestData.reason,
+      })
+      return { ok: true }
+    } catch (error) {
+      return {
+        ok: false,
+        message: getApiErrorMessage(
+          error,
+          'Unable to submit the overtime request.',
+        ),
+      }
     }
   }
 
@@ -382,6 +409,18 @@ const Attendance = () => {
           <AttendanceStats history={attendanceRecords} />
           <AttendanceHistory history={attendanceRecords} />
         </>
+      )}
+      {showOvertimeSuggestion && (
+        <ApplyRequestModal
+          open
+          onClose={() => {
+            setShowOvertimeSuggestion(false)
+            setOvertimeSuggestion(null)
+          }}
+          onSubmit={handleOvertimeSubmit}
+          overtimeOnly
+          initialOvertimeInterval={overtimeSuggestion}
+        />
       )}
     </div>
   )

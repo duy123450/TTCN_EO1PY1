@@ -715,6 +715,9 @@ const collectApprovedOvertimeIntervals = (
   const intervals = []
   const requestIds = new Set()
   let complete = true
+  let confirmedMinutes = 0
+  let confirmedMinutesComplete = true
+  let hasUnallocatedConfirmedMinutes = false
   const employmentStart = parseDate(employee.start_date) * DAY_MILLISECONDS
   const employmentEnd =
     employment.employment_end_date == null
@@ -738,10 +741,25 @@ const collectApprovedOvertimeIntervals = (
     const approvedAt = parseLocalTimestamp(record.approved_at)
     if (record.approved_by == null || approvedAt == null) {
       complete = false
+      confirmedMinutesComplete = false
       warnings.push(
         createWarning(
           'OVERTIME_APPROVAL_INCOMPLETE',
           'Approved overtime requires an approving manager and a valid approval timestamp.',
+          { employeeId: employee.employee_id, recordId: record.request_id, recordIndex: index },
+        ),
+      )
+      return
+    }
+
+    if (record.request_type !== 'OVERTIME') {
+      complete = false
+      confirmedMinutesComplete = false
+      hasUnallocatedConfirmedMinutes = true
+      warnings.push(
+        createWarning(
+          'OVERTIME_REQUEST_LINK_INVALID',
+          'The confirmed overtime record is not linked to an OVERTIME request.',
           { employeeId: employee.employee_id, recordId: record.request_id, recordIndex: index },
         ),
       )
@@ -758,6 +776,8 @@ const collectApprovedOvertimeIntervals = (
           request.request_type !== 'OVERTIME')
       ) {
         complete = false
+        confirmedMinutesComplete = false
+        hasUnallocatedConfirmedMinutes = true
         warnings.push(
           createWarning(
             'OVERTIME_REQUEST_LINK_INVALID',
@@ -769,95 +789,60 @@ const collectApprovedOvertimeIntervals = (
       }
     }
 
+    const recordConfirmedMinutes = record.confirmed_minutes
+    if (
+      !Number.isSafeInteger(recordConfirmedMinutes) ||
+      recordConfirmedMinutes <= 0
+    ) {
+      complete = false
+      confirmedMinutesComplete = false
+      hasUnallocatedConfirmedMinutes = true
+      warnings.push(
+        createWarning(
+          'OVERTIME_CONFIRMED_MINUTES_INVALID',
+          'Approved overtime requires positive manager-confirmed minutes.',
+          { employeeId: employee.employee_id, recordId: record.request_id, recordIndex: index },
+        ),
+      )
+      return
+    }
+    confirmedMinutes += recordConfirmedMinutes
+
     const start = parseLocalTimestamp(record.actual_start_time)
     const end = parseLocalTimestamp(record.actual_end_time)
-    const actualMinutes =
-      typeof record.actual_minutes === 'number' &&
-      Number.isFinite(record.actual_minutes) &&
-      record.actual_minutes > 0
-        ? record.actual_minutes
-        : null
-    if (
-      record.actual_minutes != null &&
-      actualMinutes == null &&
-      (start != null || end != null)
-    ) {
-      warnings.push(
-        createWarning(
-          'OVERTIME_ACTUAL_MINUTES_INVALID',
-          'Invalid actual_minutes was ignored; valid timestamps remain authoritative.',
-          { employeeId: employee.employee_id, recordId: record.request_id },
-        ),
-      )
-    }
-
-    if (start == null) {
+    if (start == null || end == null || end <= start) {
       complete = false
+      hasUnallocatedConfirmedMinutes = true
       warnings.push(
         createWarning(
-          'OVERTIME_ACTUAL_START_MISSING',
-          'Confirmed overtime requires an actual start timestamp so it can be assigned to a date, rate, and holiday.',
+          'OVERTIME_INTERVAL_UNALLOCATED',
+          'Manager-confirmed overtime minutes are available, but no confirmed interval exists to assign them to a payroll date, rate, or holiday. They were excluded from monthly overtime pay.',
           { employeeId: employee.employee_id, recordId: record.request_id, recordIndex: index },
         ),
       )
+      if (record.request_id != null) requestIds.add(record.request_id)
       return
     }
 
-    let actualEnd = end
-    if (actualEnd == null && actualMinutes != null) {
-      if (record.actual_end_time != null && record.actual_end_time !== '') {
-        warnings.push(
-          createWarning(
-            'OVERTIME_END_TIMESTAMP_INVALID',
-            'An invalid overtime end timestamp was replaced by the manager-confirmed actual duration.',
-            { employeeId: employee.employee_id, recordId: record.request_id },
-          ),
-        )
-      }
-      actualEnd = start + actualMinutes * MINUTE_MILLISECONDS
-    } else if (
-      actualEnd != null &&
-      actualEnd <= start &&
-      actualMinutes != null
-    ) {
-      warnings.push(
-        createWarning(
-          'OVERTIME_END_TIMESTAMP_INVALID',
-          'A non-positive overtime interval was replaced by the manager-confirmed actual duration.',
-          { employeeId: employee.employee_id, recordId: record.request_id },
-        ),
-      )
-      actualEnd = start + actualMinutes * MINUTE_MILLISECONDS
-    } else if (
-      actualEnd != null &&
-      actualEnd > start &&
-      actualMinutes != null &&
+    if (
       Math.abs(
-        (actualEnd - start) / MINUTE_MILLISECONDS - actualMinutes,
+        (end - start) / MINUTE_MILLISECONDS - recordConfirmedMinutes,
       ) > 1e-9
     ) {
-      warnings.push(
-        createWarning(
-          'OVERTIME_DURATION_MISMATCH',
-          'Actual overtime timestamps differ from actual_minutes; timestamps were used.',
-          { employeeId: employee.employee_id, recordId: record.request_id },
-        ),
-      )
-    }
-
-    if (actualEnd == null || actualEnd <= start) {
       complete = false
+      hasUnallocatedConfirmedMinutes = true
       warnings.push(
         createWarning(
-          'OVERTIME_ACTUAL_DURATION_INVALID',
-          'Approved overtime has no valid actual end timestamp or confirmed positive duration.',
+          'OVERTIME_INTERVAL_DURATION_MISMATCH',
+          'The supplied overtime interval does not match the manager-confirmed minutes; no payroll interval was inferred.',
           { employeeId: employee.employee_id, recordId: record.request_id, recordIndex: index },
         ),
       )
+      if (record.request_id != null) requestIds.add(record.request_id)
       return
     }
 
-    const clippedToPeriod = clipInterval(start, actualEnd, period)
+    const clippedToPeriod = clipInterval(start, end, period)
     if (!clippedToPeriod) return
     const clipped = {
       start: Math.max(clippedToPeriod.start, employmentStart),
@@ -953,7 +938,13 @@ const collectApprovedOvertimeIntervals = (
     )
   }
 
-  return { intervals: merged.intervals, complete }
+  return {
+    intervals: merged.intervals,
+    complete,
+    confirmedMinutes,
+    confirmedMinutesComplete,
+    hasUnallocatedConfirmedMinutes,
+  }
 }
 
 const buildPriceSummary = () => ({
@@ -1888,9 +1879,14 @@ export const calculateMonthlyPayroll = (input) => {
               MINUTE_MILLISECONDS
             : null,
         knownApprovedAdditionalOvertimeMinutes:
-          overtimeSource.available
+          overtimeSource.available &&
+          !approvedOvertime.hasUnallocatedConfirmedMinutes
             ? intervalDuration(additionalOvertimeIntervals) /
               MINUTE_MILLISECONDS
+            : null,
+        managerConfirmedOvertimeMinutes:
+          overtimeSource.available && approvedOvertime.confirmedMinutesComplete
+            ? approvedOvertime.confirmedMinutes
             : null,
         regularWorkingPay:
           attendanceComplete ? attendancePricing.basePay : null,

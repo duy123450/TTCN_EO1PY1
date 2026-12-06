@@ -37,3 +37,47 @@ export const employeeAttendanceQuerySchema = z
     })
     .strict()
     .refine(hasOrderedDateRange, { error: dateRangeError })
+
+const utcTimestampSchema = z
+    .string()
+    .refine((value) => {
+        if (!Number.isFinite(Date.parse(value))) return false
+        return /(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    }, {
+        error: 'Use an ISO timestamp with a timezone.',
+    })
+
+export const submitAttendanceCorrectionSchema = z
+    .object({
+        attendance_id: positiveIntegerIdSchema,
+        check_in: utcTimestampSchema.optional(),
+        check_out: utcTimestampSchema.optional(),
+        reason: z.string().trim().min(1, 'Reason is required').max(2000),
+    })
+    .strict()
+    .refine(
+        (value) => value.check_in !== undefined || value.check_out !== undefined,
+        { error: 'At least one proposed timestamp is required.' },
+    )
+
+export const correctionStatusSchema = z
+    .enum(['PENDING', 'APPROVED', 'REJECTED'])
+    .optional()
+
+export const correctionListQuerySchema = z
+    .object({
+        status: correctionStatusSchema,
+    })
+    .strict()
+
+export const correctionIdSchema = z
+    .object({
+        correction_id: positiveIntegerIdSchema,
+    })
+    .strict()
+
+export const rejectAttendanceCorrectionSchema = z
+    .object({
+        reason: z.string().trim().min(1, 'Rejection reason is required').max(2000),
+    })
+    .strict()

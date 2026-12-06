@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import pool from '../config/db.js'
-import { checkIn, checkOut, getAttendance } from './attendanceController.js'
+import {
+    checkIn,
+    checkOut,
+    getAttendance,
+    getMyCorrections,
+} from './attendanceController.js'
 
 const makeResponse = () => ({
     statusCode: 200,
@@ -18,8 +23,16 @@ const makeResponse = () => ({
 
 const makeConnection = ({
     employeeId = 12,
-    shift = { shift_id: 4, employee_id: 12, shift_status: 'PUBLISHED' },
+    shift = {
+        shift_id: 4,
+        employee_id: 12,
+        shift_status: 'PUBLISHED',
+        work_date: '2026-11-20',
+        end_time: '17:00:00',
+    },
     openRecord = null,
+    checkoutTime = '2026-11-20 08:01:59',
+    overlapsShift = false,
 } = {}) => {
     const state = {
         employeeId,
@@ -86,12 +99,18 @@ const makeConnection = ({
                 )
                 return [record ? [{ ...record }] : []]
             }
-            if (statement.startsWith('select attendance_id, check_in from attendance')) {
+            if (statement.startsWith('select attendance_id, check_in, shift_id from attendance')) {
                 return [
                     state.openRecord && state.openRecord.check_out == null
                         ? [{ ...state.openRecord }]
                         : [],
                 ]
+            }
+            if (statement.startsWith('select date_format(work_date')) {
+                return [state.shift ? [{ ...state.shift }] : []]
+            }
+            if (statement.startsWith('select shift_id from shifts where employee_id')) {
+                return [overlapsShift ? [{ shift_id: 9 }] : []]
             }
             if (statement.startsWith('update attendance')) {
                 const record = state.records.find(
@@ -100,7 +119,7 @@ const makeConnection = ({
                 if (!record || record.check_out != null) {
                     return [{ affectedRows: 0 }]
                 }
-                record.check_out = '2026-11-20 08:01:59'
+                record.check_out = checkoutTime
                 record.working_minutes = 1
                 record.attendance_status = 'VALID'
                 state.openRecord = null
@@ -145,7 +164,7 @@ test('check-in creates an incomplete record using the authenticated employee and
     const insert = state.statements.find((entry) =>
         entry.statement.startsWith('insert into attendance'),
     )
-    assert.match(insert.statement, /current_timestamp/)
+    assert.match(insert.statement, /utc_timestamp/)
     assert.deepEqual(insert.params, [12, 4])
     assert.equal(state.committed, true)
     assert.equal(state.released, true)
@@ -231,8 +250,149 @@ test('check-out stores server time, floors elapsed full minutes, and sets VALID'
         entry.statement.startsWith('update attendance'),
     )
     assert.match(update.statement, /floor\(\s*timestampdiff\(second/)
-    assert.match(update.statement, /current_timestamp/)
+    assert.match(update.statement, /utc_timestamp/)
     assert.equal(state.committed, true)
+})
+
+test('check-out suggests overtime after the assigned shift without submitting it', async (t) => {
+    const { connection, state } = makeConnection({
+        shift: {
+            shift_id: 4,
+            employee_id: 12,
+            work_date: '2026-11-20',
+            end_time: '17:00:00',
+        },
+        openRecord: {
+            attendance_id: 19,
+            employee_id: 12,
+            shift_id: 4,
+            check_in: '2026-11-20 01:00:00',
+            check_out: null,
+        },
+        checkoutTime: '2026-11-20 11:00:00',
+    })
+    state.records.push(state.openRecord)
+    mockConnection(t, connection)
+    const response = makeResponse()
+
+    await checkOut(employeeRequest({ validated: { body: {} } }), response)
+
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.body.overtime_suggestion, {
+        start_time: '2026-11-20T10:00:00.000Z',
+        end_time: '2026-11-20T11:00:00.000Z',
+    })
+    assert.equal(state.records.length, 1)
+    assert.equal(state.committed, true)
+    assert.equal(
+        state.statements.some((entry) =>
+            entry.statement.startsWith('insert into requests'),
+        ),
+        false,
+    )
+})
+
+test('check-out does not suggest overtime before shift end or when the suggestion overlaps another shift', async (t) => {
+    for (const options of [
+        {
+            shift: {
+                shift_id: 4,
+                employee_id: 12,
+                work_date: '2026-11-20',
+                end_time: '17:00:00',
+            },
+            checkoutTime: '2026-11-20 09:00:00',
+        },
+        {
+            shift: {
+                shift_id: 4,
+                employee_id: 12,
+                work_date: '2026-11-20',
+                end_time: '17:00:00',
+            },
+            checkoutTime: '2026-11-20 11:00:00',
+            overlapsShift: true,
+        },
+    ]) {
+        const { connection, state } = makeConnection({
+            ...options,
+            openRecord: {
+                attendance_id: 19,
+                employee_id: 12,
+                shift_id: 4,
+                check_in: '2026-11-20 01:00:00',
+                check_out: null,
+            },
+        })
+        state.records.push(state.openRecord)
+        mockConnection(t, connection)
+        const response = makeResponse()
+
+        await checkOut(employeeRequest({ validated: { body: {} } }), response)
+
+        assert.equal(response.statusCode, 200)
+        assert.equal(response.body.overtime_suggestion, null)
+        assert.equal(state.committed, true)
+        t.mock.restoreAll()
+    }
+})
+
+test('check-out suggests valid overtime across midnight and skips detection when shift data is missing', async (t) => {
+    const { connection, state } = makeConnection({
+        shift: {
+            shift_id: 4,
+            employee_id: 12,
+            work_date: '2026-11-20',
+            end_time: '23:00:00',
+        },
+        openRecord: {
+            attendance_id: 19,
+            employee_id: 12,
+            shift_id: 4,
+            check_in: '2026-11-20 01:00:00',
+            check_out: null,
+        },
+        checkoutTime: '2026-11-20 18:30:00',
+    })
+    state.records.push(state.openRecord)
+    mockConnection(t, connection)
+    const response = makeResponse()
+
+    await checkOut(employeeRequest({ validated: { body: {} } }), response)
+
+    assert.deepEqual(response.body.overtime_suggestion, {
+        start_time: '2026-11-20T16:00:00.000Z',
+        end_time: '2026-11-20T18:30:00.000Z',
+    })
+    const overlapQuery = state.statements.find((entry) =>
+        entry.statement.startsWith('select shift_id from shifts where employee_id'),
+    )
+    assert.deepEqual(overlapQuery.params.slice(1, 3), [
+        '2026-11-20',
+        '2026-11-21',
+    ])
+
+    t.mock.restoreAll()
+    const missingShift = makeConnection({
+        shift: null,
+        openRecord: {
+            attendance_id: 20,
+            employee_id: 12,
+            shift_id: 99,
+            check_in: '2026-11-20 01:00:00',
+            check_out: null,
+        },
+        checkoutTime: '2026-11-20 11:00:00',
+    })
+    missingShift.state.records.push(missingShift.state.openRecord)
+    mockConnection(t, missingShift.connection)
+    const missingResponse = makeResponse()
+
+    await checkOut(employeeRequest({ validated: { body: {} } }), missingResponse)
+
+    assert.equal(missingResponse.statusCode, 200)
+    assert.equal(missingResponse.body.overtime_suggestion, null)
+    assert.equal(missingShift.state.committed, true)
 })
 
 test('check-out without an open session and duplicate check-out are rejected', async (t) => {
@@ -297,11 +457,11 @@ test('employee retrieval ignores a supplied employee ID and scopes results to th
     const listing = statements[1]
     assert.equal(response.statusCode, 200)
     assert.match(listing.statement, /employee_id = \?/)
-    assert.deepEqual(listing.params, [12, '2026-11-01', '2026-11-30'])
+    assert.deepEqual(listing.params, [12, '2026-10-31 17:00:00', '2026-11-30 17:00:00'])
     assert.equal(listing.params.includes('999'), false)
 })
 
-test('manager retrieval supports unfiltered and employee-filtered attendance', async (t) => {
+test('manager retrieval supports filters and Vietnam date boundaries', async (t) => {
     const statements = []
     t.mock.method(pool, 'execute', async (sql, params) => {
         statements.push({
@@ -326,6 +486,38 @@ test('manager retrieval supports unfiltered and employee-filtered attendance', a
     }, filteredResponse)
     assert.match(statements[1].statement, /employee_id = \?/)
     assert.match(statements[1].statement, /employee_id in \(/)
-    assert.match(statements[1].statement, /date\(check_in\) >= \?/)
-    assert.deepEqual(statements[1].params, [12, '2026-11-20'])
+    assert.match(statements[1].statement, /check_in >= \?/)
+    assert.match(statements[1].statement, /check_in < \?/)
+    assert.ok(statements[1].statement.indexOf('check_in >= ?')
+        < statements[1].statement.indexOf('check_in < ?'))
+    assert.deepEqual(statements[1].params, [
+        12,
+        '2026-11-19 17:00:00',
+        '2026-11-20 17:00:00',
+    ])
+})
+
+test('employee correction history filters by employee, status, and correction type', async (t) => {
+    const statements = []
+    t.mock.method(pool, 'execute', async (sql, params) => {
+        const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+        statements.push({ statement, params })
+        if (statement.startsWith('select e.employee_id from users')) {
+            return [[{ employee_id: 12 }]]
+        }
+        return [[]]
+    })
+    const response = makeResponse()
+
+    await getMyCorrections({
+        user: { user_id: 101, role: 'EMPLOYEE' },
+        validated: { query: { status: 'PENDING' } },
+    }, response)
+
+    assert.equal(response.statusCode, 200)
+    assert.equal(statements.length, 2)
+    assert.match(statements[1].statement, /r\.employee_id = \?/)
+    assert.match(statements[1].statement, /r\.request_type = 'attendance_correction'/)
+    assert.match(statements[1].statement, /r\.status = \?/)
+    assert.deepEqual(statements[1].params, [12, 'PENDING'])
 })
