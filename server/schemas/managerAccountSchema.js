@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { positiveIntegerIdSchema } from './commonSchemas.js'
 
 const requiredNonWhitespaceString = (maxLength) =>
     z.string().refine((value) => {
@@ -12,12 +13,7 @@ export const managerAccountCreateSchema = z.object({
 }).strict()
 
 export const managerAccountIdParamsSchema = z.object({
-    id: z.union([z.number(), z.string()])
-        .transform((value) => {
-            if (typeof value !== 'string') return value
-            return /^\\d+$/.test(value) ? Number(value) : Number.NaN
-        })
-        .refine((value) => Number.isSafeInteger(value) && value > 0),
+    id: positiveIntegerIdSchema,
 })
 
 export const managerAccountStatusSchema = z.object({
