@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS REQUESTS (
     status ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
     reviewed_by INT NULL,
     reviewed_at DATETIME NULL,
+    confirmed_minutes INT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     pending_correction_key INT GENERATED ALWAYS AS (
         CASE
@@ -161,6 +162,7 @@ CREATE TABLE IF NOT EXISTS REQUESTS (
     KEY idx_requests_employee_status (employee_id, status),
     KEY idx_requests_reviewer (reviewed_by),
     KEY idx_requests_attendance_status (attendance_id, status),
+    KEY idx_requests_type_status_created (request_type, status, created_at),
     UNIQUE KEY uq_requests_one_pending_correction (pending_correction_key),
     CONSTRAINT fk_requests_employee
         FOREIGN KEY (employee_id) REFERENCES EMPLOYEES(employee_id)
@@ -177,6 +179,26 @@ CREATE TABLE IF NOT EXISTS REQUESTS (
         CHECK (
             status = 'PENDING'
             OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)
+        ),
+    CONSTRAINT chk_requests_confirmed_overtime_minutes
+        CHECK (
+            confirmed_minutes IS NULL
+            OR (
+                request_type = 'OVERTIME'
+                AND status = 'APPROVED'
+                AND confirmed_minutes > 0
+                AND start_time IS NOT NULL
+                AND end_time IS NOT NULL
+                AND confirmed_minutes <= TIMESTAMPDIFF(
+                    MINUTE, start_time, end_time
+                )
+            )
+        ),
+    CONSTRAINT chk_approved_overtime_has_confirmed_minutes
+        CHECK (
+            request_type <> 'OVERTIME'
+            OR status <> 'APPROVED'
+            OR confirmed_minutes IS NOT NULL
         )
     -- reviewed_by remains an INT without a foreign key because Chapter III
     -- describes it as the reviewer but does not specify its referenced table.

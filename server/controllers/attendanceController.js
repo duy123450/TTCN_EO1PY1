@@ -1,4 +1,11 @@
 import pool from '../config/db.js'
+import { hasOverlappingAssignedShift } from '../services/overtimeSchedule.js'
+import {
+    parseUtcDateTime,
+    parseVietnamLocalDateTime,
+    toUtcIsoDateTime,
+    toVietnamLocalMysqlDateTime,
+} from '../utils/overtimeTime.js'
 
 const employeeAccountFilter = `employee_id IN (
     SELECT e.employee_id
@@ -218,7 +225,7 @@ const checkOut = async (req, res) => {
         }
 
         const [openRecords] = await connection.execute(
-            `SELECT attendance_id, check_in
+            `SELECT attendance_id, check_in, shift_id
              FROM attendance
              WHERE employee_id = ? AND check_out IS NULL
              ORDER BY attendance_id DESC
@@ -261,10 +268,63 @@ const checkOut = async (req, res) => {
             connection,
             openRecord.attendance_id,
         )
+        let overtimeSuggestion = null
+        if (openRecord.shift_id != null) {
+            try {
+                const [shifts] = await connection.execute(
+                    `SELECT DATE_FORMAT(work_date, '%Y-%m-%d') AS work_date,
+                            TIME_FORMAT(end_time, '%H:%i:%s') AS end_time
+                     FROM shifts
+                     WHERE shift_id = ?`,
+                    [openRecord.shift_id],
+                )
+                const shift = shifts[0]
+                const shiftEnd = shift
+                    ? parseVietnamLocalDateTime(
+                        `${shift.work_date}T${shift.end_time}`,
+                    )
+                    : null
+                const checkOutAt = parseUtcDateTime(attendance?.check_out)
+                if (
+                    shiftEnd &&
+                    checkOutAt &&
+                    checkOutAt > shiftEnd &&
+                    Math.floor(
+                        (checkOutAt.getTime() - shiftEnd.getTime()) / 60000,
+                    ) > 0
+                ) {
+                    const localStart =
+                        toVietnamLocalMysqlDateTime(shiftEnd)
+                    const localEnd =
+                        toVietnamLocalMysqlDateTime(checkOutAt)
+                    const overlapsShift = await hasOverlappingAssignedShift(
+                        connection,
+                        employeeId,
+                        localStart,
+                        localEnd,
+                    )
+                    if (!overlapsShift) {
+                        overtimeSuggestion = {
+                            start_time: toUtcIsoDateTime(shiftEnd),
+                            end_time: toUtcIsoDateTime(checkOutAt),
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error(
+                    'Potential overtime detection failed after check-out:',
+                    error.message,
+                )
+            }
+        }
         await connection.commit()
         transactionStarted = false
 
-        return res.json({ success: true, data: attendance })
+        return res.json({
+            success: true,
+            data: attendance,
+            overtime_suggestion: overtimeSuggestion,
+        })
     } catch (error) {
         if (connection && transactionStarted) {
             await rollback(connection)
@@ -732,8 +792,8 @@ const approveCorrection = async (req, res) => {
 
         await connection.execute(
             `INSERT INTO activity_logs
-                (user_id, action, entity_type, entity_id, old_value, new_value)
-             VALUES (?, 'ATTENDANCE_CORRECTION_APPROVED', 'ATTENDANCE', ?, ?, ?)`,
+                (user_id, action, entity_type, entity_id, old_value, new_value, created_at)
+             VALUES (?, 'ATTENDANCE_CORRECTION_APPROVED', 'ATTENDANCE', ?, ?, ?, UTC_TIMESTAMP())`,
             [
                 req.user.user_id,
                 attendance.attendance_id,
@@ -812,8 +872,8 @@ const rejectCorrection = async (req, res) => {
 
         await connection.execute(
             `INSERT INTO activity_logs
-                (user_id, action, entity_type, entity_id, old_value, new_value)
-             VALUES (?, 'ATTENDANCE_CORRECTION_REJECTED', 'ATTENDANCE', ?, ?, ?)`,
+                (user_id, action, entity_type, entity_id, old_value, new_value, created_at)
+             VALUES (?, 'ATTENDANCE_CORRECTION_REJECTED', 'ATTENDANCE', ?, ?, ?, UTC_TIMESTAMP())`,
             [
                 req.user.user_id,
                 correction.attendance_id,

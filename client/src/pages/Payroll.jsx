@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import api from '../api/axios'
 import {
   dummyEmployeeData,
   dummyProfileData,
 } from '../assets/mockup-data'
 import {
-  approvedOvertimeData,
   effectiveHourlyRateData,
   monthlyRevenueData,
   payrollEmploymentData,
@@ -53,7 +53,6 @@ const getPayrollMonths = (
   attendanceRecords,
   overtimeRequests,
   revenueRecords,
-  overtimeRecords,
 ) => {
   const years = new Set()
   if (Number.isInteger(calendarYear)) years.add(calendarYear)
@@ -62,9 +61,6 @@ const getPayrollMonths = (
     ...attendanceRecords.map((record) => getMonthKey(record?.check_in)),
     ...overtimeRequests.map((record) => getMonthKey(record?.start_time)),
     ...revenueRecords.map((record) => getMonthKey(record?.payroll_month)),
-    ...overtimeRecords.map((record) =>
-      getMonthKey(record?.actual_start_time),
-    ),
   ].filter(Boolean)
 
   observedMonths.forEach((month) => years.add(Number(month.slice(0, 4))))
@@ -85,15 +81,11 @@ const getDefaultPayrollMonth = (
   attendanceRecords,
   overtimeRequests,
   revenueRecords,
-  overtimeRecords,
 ) => {
   const observedMonths = [
     ...attendanceRecords.map((record) => getMonthKey(record?.check_in)),
     ...overtimeRequests.map((record) => getMonthKey(record?.start_time)),
     ...revenueRecords.map((record) => getMonthKey(record?.payroll_month)),
-    ...overtimeRecords.map((record) =>
-      getMonthKey(record?.actual_start_time),
-    ),
   ]
     .filter(Boolean)
     .sort()
@@ -134,10 +126,40 @@ const Payroll = () => {
   const outletContext = useOutletContext()
   const role = outletContext?.role
   const { attendanceRecords, requests } = useAttendancePreview()
+  const [approvedOvertimeRecords, setApprovedOvertimeRecords] = useState(null)
+  const [overtimeError, setOvertimeError] = useState('')
+  const isManager = role === 'MANAGER'
+  const isEmployee = role === 'EMPLOYEE'
   const overtimeRequests = useMemo(
-    () => requests.filter((request) => request.request_type === 'OVERTIME'),
+    () => requests.filter((request) => request.request_type !== 'OVERTIME'),
     [requests],
   )
+  useEffect(() => {
+    if (!isManager && !isEmployee) return undefined
+    let active = true
+    api.get('/overtime-requests/approved')
+      .then((response) => {
+        if (!Array.isArray(response?.data?.data)) {
+          throw new Error('The server returned invalid approved overtime data.')
+        }
+        if (active) {
+          setApprovedOvertimeRecords(response.data.data)
+          setOvertimeError('')
+        }
+      })
+      .catch((error) => {
+        if (!active) return
+        setApprovedOvertimeRecords(null)
+        setOvertimeError(
+          error?.response?.data?.message ||
+            error.message ||
+            'Unable to load confirmed overtime for payroll.',
+        )
+      })
+    return () => {
+      active = false
+    }
+  }, [isEmployee, isManager])
   const payrollMonths = useMemo(
     () =>
       getPayrollMonths(
@@ -145,7 +167,6 @@ const Payroll = () => {
         attendanceRecords,
         overtimeRequests,
         monthlyRevenueData,
-        approvedOvertimeData,
       ),
     [attendanceRecords, overtimeRequests],
   )
@@ -155,15 +176,11 @@ const Payroll = () => {
       attendanceRecords,
       overtimeRequests,
       monthlyRevenueData,
-      approvedOvertimeData,
     ),
   )
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(
     () => dummyEmployeeData[0]?.employee_id ?? null,
   )
-  const isManager = role === 'MANAGER'
-  const isEmployee = role === 'EMPLOYEE'
-
   const payroll = useMemo(
     () =>
       calculateMonthlyPayroll({
@@ -174,13 +191,18 @@ const Payroll = () => {
         attendanceRecords,
         hourlyRateRecords: effectiveHourlyRateData,
         monthlyRevenueRecords: monthlyRevenueData,
-        approvedOvertimeRecords: approvedOvertimeData,
+        approvedOvertimeRecords,
         overtimeRequests,
         responsibilityViolations: responsibilityViolationData,
         penaltyRecords: penaltyData,
         holidayCalendar: payrollHolidayCalendar,
       }),
-    [attendanceRecords, overtimeRequests, payrollMonth],
+    [
+      attendanceRecords,
+      overtimeRequests,
+      payrollMonth,
+      approvedOvertimeRecords,
+    ],
   )
   const period = useMemo(
     () => getPayrollPeriod(payrollMonth, payrollPreviewConfig),
@@ -285,6 +307,11 @@ const Payroll = () => {
         authorization. Payroll amounts are calculated from available preview
         records and are not finalized pay statements.
       </p>
+      {overtimeError && (
+        <p role='alert' className='rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700'>
+          {overtimeError}
+        </p>
+      )}
 
       <section className='card flex flex-col gap-4 p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5'>
         <label className='flex w-full flex-col gap-2 text-sm font-medium text-text-primary sm:max-w-xs'>

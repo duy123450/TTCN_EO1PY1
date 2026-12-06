@@ -62,12 +62,32 @@ const attendance = (id, employeeId, checkIn, checkOut, overrides = {}) => ({
   ...overrides,
 })
 
+const confirmedMinutesForInterval = (start, end) => {
+  const startMilliseconds =
+    typeof start === 'string'
+      ? Date.parse(`${start.replace(' ', 'T')}Z`)
+      : Number.NaN
+  const endMilliseconds =
+    typeof end === 'string'
+      ? Date.parse(`${end.replace(' ', 'T')}Z`)
+      : Number.NaN
+  if (
+    !Number.isFinite(startMilliseconds) ||
+    !Number.isFinite(endMilliseconds) ||
+    endMilliseconds <= startMilliseconds
+  ) {
+    return null
+  }
+  return (endMilliseconds - startMilliseconds) / 60000
+}
+
 const overtime = (employeeId, start, end, overrides = {}) => ({
   employee_id: employeeId,
   request_id: null,
+  request_type: 'OVERTIME',
   actual_start_time: start,
   actual_end_time: end,
-  actual_minutes: null,
+  confirmed_minutes: confirmedMinutesForInterval(start, end),
   approval_status: 'APPROVED',
   approved_by: 99,
   approved_at: '2026-03-20 20:00:00',
@@ -474,31 +494,60 @@ describe('attendance and overtime intervals', () => {
       ],
     })
 
-    assert.ok(hasWarning(result, 'OVERTIME_ACTUAL_START_MISSING'))
-    assert.ok(hasWarning(result, 'OVERTIME_ACTUAL_DURATION_INVALID'))
+    assert.ok(hasWarning(result, 'OVERTIME_CONFIRMED_MINUTES_INVALID'))
     assert.ok(hasWarning(result, 'OVERLAPPING_OVERTIME_INTERVALS'))
-    assert.equal(
-      resultFor(result).knownApprovedAdditionalOvertimeMinutes,
-      180,
-    )
+    assert.equal(resultFor(result).knownApprovedAdditionalOvertimeMinutes, null)
     assert.equal(resultFor(result).approvedAdditionalOvertimeMinutes, null)
   })
 
-  it('uses valid manager-confirmed actual minutes when the end timestamp is invalid', () => {
+  it('keeps confirmed minutes separate and does not infer a payroll interval', () => {
     const result = calculate({
       approvedOvertimeRecords: [
-        overtime(1, '2026-03-10 18:00:00', 'not-a-timestamp', {
-          actual_minutes: 90,
-        }),
+        {
+          employee_id: 1,
+          request_id: 71,
+          request_type: 'OVERTIME',
+          start_time: '2026-03-10 18:00:00',
+          end_time: '2026-03-10 21:00:00',
+          confirmed_minutes: 90,
+          approval_status: 'APPROVED',
+          approved_by: 99,
+          approved_at: '2026-03-20 20:00:00',
+        },
       ],
     })
 
-    assert.ok(hasWarning(result, 'OVERTIME_END_TIMESTAMP_INVALID'))
+    assert.ok(hasWarning(result, 'OVERTIME_INTERVAL_UNALLOCATED'))
+    assert.equal(resultFor(result).managerConfirmedOvertimeMinutes, 90)
+    assert.equal(resultFor(result).approvedAdditionalOvertimeMinutes, null)
     assert.equal(
-      resultFor(result).approvedAdditionalOvertimeMinutes,
-      90,
+      resultFor(result).knownApprovedAdditionalOvertimeMinutes,
+      null,
     )
-    assert.equal(resultFor(result).approvedAdditionalOvertimePay, 34500)
+    assert.equal(resultFor(result).approvedAdditionalOvertimePay, null)
+    assert.equal(resultFor(result).isProvisional, true)
+  })
+
+  it('does not aggregate pending or rejected confirmed minutes', () => {
+    const result = calculate({
+      approvedOvertimeRecords: [
+        {
+          ...overtime(1, '2026-03-10 18:00:00', '2026-03-10 20:00:00'),
+          confirmed_minutes: 120,
+          approval_status: 'PENDING',
+        },
+        {
+          ...overtime(1, '2026-03-11 18:00:00', '2026-03-11 20:00:00'),
+          confirmed_minutes: 120,
+          approval_status: 'REJECTED',
+        },
+      ],
+    })
+
+    assert.equal(resultFor(result).managerConfirmedOvertimeMinutes, 0)
+    assert.equal(resultFor(result).approvedAdditionalOvertimeMinutes, 0)
+    assert.equal(resultFor(result).approvedAdditionalOvertimePay, 0)
+    assert.ok(hasWarning(result, 'OVERTIME_NOT_APPROVED'))
   })
 
   it('does not treat a submitted overtime request as actual work', () => {
@@ -615,6 +664,43 @@ describe('public holidays, Tet, and holiday completeness', () => {
 
     assert.equal(resultFor(result).actualAttendancePay, 46000)
     assert.equal(resultFor(result).holidayPayBreakdown[0].multiplier, 2)
+  })
+
+  it('does not allocate unallocated confirmed overtime to holiday pay', () => {
+    const result = calculate({
+      approvedOvertimeRecords: [
+        {
+          employee_id: 1,
+          request_id: 72,
+          request_type: 'OVERTIME',
+          start_time: '2026-03-10 10:00:00',
+          end_time: '2026-03-10 12:00:00',
+          confirmed_minutes: 90,
+          approval_status: 'APPROVED',
+          approved_by: 99,
+          approved_at: '2026-03-20 20:00:00',
+        },
+      ],
+      holidayCalendar: holidayCalendar({
+        holidays: [
+          {
+            date: '2026-03-10',
+            holiday_name: 'Public holiday',
+            holiday_category: 'PUBLIC_HOLIDAY',
+            applicable_multiplier: 2,
+          },
+        ],
+      }),
+    })
+    const payroll = resultFor(result)
+
+    assert.equal(payroll.managerConfirmedOvertimeMinutes, 90)
+    assert.equal(payroll.approvedAdditionalOvertimeMinutes, null)
+    assert.equal(payroll.approvedAdditionalOvertimePay, null)
+    assert.equal(payroll.overtimePayBreakdown.holidayPremiumPay, null)
+    assert.deepEqual(payroll.holidayPayBreakdown, [])
+    assert.ok(hasWarning(result, 'OVERTIME_INTERVAL_UNALLOCATED'))
+    assert.equal(payroll.isProvisional, true)
   })
 
   it('applies the Tet x3 multiplier', () => {

@@ -1,5 +1,9 @@
 import { useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
+import {
+  getOvertimeDurationMinutes,
+  toVietnamDateTimeLocal,
+} from '../../utils/overtime-time'
 
 const requestTypeLabels = {
   LEAVE: 'Leave',
@@ -51,6 +55,25 @@ const formatDateTime = (value) => {
   })
 }
 
+const formatDate = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return '—'
+  }
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return '—'
+  }
+  return date.toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    dateStyle: 'medium',
+  })
+}
+
 const parseAuditJson = (value) => {
   if (!value) return null
   if (typeof value === 'object') return value
@@ -77,8 +100,45 @@ const RequestHistory = ({
   const [isProcessing, setIsProcessing] = useState(false)
   const [reviewError, setReviewError] = useState('')
   const [rejectionReason, setRejectionReason] = useState('')
+  const [confirmedMinutes, setConfirmedMinutes] = useState('')
   const activeReviewRef = useRef(null)
   const processingRef = useRef(false)
+  const hasLeaveRequests = requests.some(
+    (request) => request.request_type === 'LEAVE',
+  )
+  const hasCorrectionRequests = requests.some(
+    (request) => request.request_type === 'ATTENDANCE_CORRECTION',
+  )
+  const hasOvertimeRequests = requests.some(
+    (request) => request.request_type === 'OVERTIME',
+  )
+  const emptyRowColumnCount =
+    1 +
+    Number(isManager) +
+    Number(hasOvertimeRequests) +
+    Number(hasCorrectionRequests) +
+    Number(isManager && hasCorrectionRequests) * 2 +
+    2 +
+    4 +
+    Number(isManager) * 2
+  const startColumnTitle = hasLeaveRequests
+    ? hasCorrectionRequests
+      ? 'Start date / proposed check-in'
+      : hasOvertimeRequests
+        ? 'Start date / overtime start'
+        : 'Start date'
+    : hasOvertimeRequests
+      ? 'Overtime start'
+      : 'Proposed check-in'
+  const endColumnTitle = hasLeaveRequests
+    ? hasCorrectionRequests
+      ? 'End date / proposed check-out'
+      : hasOvertimeRequests
+        ? 'End date / overtime end'
+        : 'End date'
+    : hasOvertimeRequests
+      ? 'Overtime end'
+      : 'Proposed check-out'
 
   const confirmReview = async () => {
     const review = activeReviewRef.current
@@ -88,7 +148,16 @@ const RequestHistory = ({
     setIsProcessing(true)
     let result
     try {
-      result = await onReview(review.requestId, review.status, rejectionReason)
+        result = await onReview(
+          review.requestId,
+          review.requestType,
+          review.status,
+          rejectionReason,
+          review.requestType === 'OVERTIME' &&
+            review.status === 'APPROVED'
+            ? Number(confirmedMinutes)
+            : undefined,
+        )
     } catch (error) {
       result = {
         ok: false,
@@ -106,6 +175,7 @@ const RequestHistory = ({
     setPendingReview(null)
     setReviewError('')
     setRejectionReason('')
+    setConfirmedMinutes('')
   }
 
   const closeReview = () => {
@@ -115,17 +185,43 @@ const RequestHistory = ({
     setPendingReview(null)
     setReviewError('')
     setRejectionReason('')
+    setConfirmedMinutes('')
   }
 
-  const openReview = (requestId, status) => {
+  const openReview = (request, status) => {
     if (processingRef.current) return
-    const review = { requestId, status }
+    const submittedDurationMinutes =
+      request.request_type === 'OVERTIME'
+        ? getOvertimeDurationMinutes(
+            toVietnamDateTimeLocal(request.start_time),
+            toVietnamDateTimeLocal(request.end_time),
+          )
+        : null
+    const review = {
+      requestId: request.request_id,
+      requestType: request.request_type,
+      status,
+      submittedDurationMinutes,
+    }
     activeReviewRef.current = review
     setIsProcessing(false)
     setReviewError('')
     setRejectionReason('')
+    setConfirmedMinutes(
+      request.request_type === 'OVERTIME' && status === 'APPROVED'
+        ? String(submittedDurationMinutes)
+        : '',
+    )
     setPendingReview(review)
   }
+  const overtimeMinutesValid =
+    Number.isInteger(Number(confirmedMinutes)) &&
+    Number(confirmedMinutes) >= 1 &&
+    Number(confirmedMinutes) <=
+      (pendingReview?.submittedDurationMinutes ?? 0)
+  const rejectionReasonRequired =
+    pendingReview?.requestType === 'ATTENDANCE_CORRECTION' &&
+    pendingReview.status === 'REJECTED'
 
   return (
     <>
@@ -155,11 +251,12 @@ const RequestHistory = ({
               <tr>
                 {isManager && <th>Employee</th>}
                 <th>Type</th>
-                <th>Attendance record</th>
-                {isManager && <th>Original check-in</th>}
-                {isManager && <th>Original check-out</th>}
-                <th>Proposed check-in</th>
-                <th>Proposed check-out</th>
+                {hasCorrectionRequests && <th>Attendance record</th>}
+                {isManager && hasCorrectionRequests && <th>Original check-in</th>}
+                {isManager && hasCorrectionRequests && <th>Original check-out</th>}
+                <th>{startColumnTitle}</th>
+                <th>{endColumnTitle}</th>
+                {hasOvertimeRequests && <th>Confirmed minutes</th>}
                 <th>Reason</th>
                 <th>Status</th>
                 <th>Reviewed by</th>
@@ -172,7 +269,7 @@ const RequestHistory = ({
               {requests.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={isManager ? 13 : 8}
+                    colSpan={emptyRowColumnCount}
                     className='text-center py-12 text-slate-400'
                   >
                     No requests found
@@ -193,7 +290,7 @@ const RequestHistory = ({
                     request.reviewer_name ?? reviewer?.username
 
                   return (
-                    <tr key={request.request_id}>
+                    <tr key={`${request.request_type}:${request.request_id}`}>
                       {isManager && (
                         <td className='text-slate-900'>
                           {employeeName ?? '—'}
@@ -205,21 +302,23 @@ const RequestHistory = ({
                             request.request_type}
                         </span>
                       </td>
-                      <td className='text-xs text-slate-500'>
-                        {request.request_type !== 'ATTENDANCE_CORRECTION'
-                          ? '—'
-                          : correctionTargets[request.request_id] != null
-                            ? `Attendance #${correctionTargets[request.request_id]}`
-                            : 'Not linked'}
-                      </td>
-                      {isManager && (
+                      {hasCorrectionRequests && (
+                        <td className='text-xs text-slate-500'>
+                          {request.request_type !== 'ATTENDANCE_CORRECTION'
+                            ? '—'
+                            : correctionTargets[request.request_id] != null
+                              ? `Attendance #${correctionTargets[request.request_id]}`
+                              : 'Not linked'}
+                        </td>
+                      )}
+                      {isManager && hasCorrectionRequests && (
                         <td className='whitespace-nowrap text-xs text-slate-500'>
                           {request.request_type === 'ATTENDANCE_CORRECTION'
                             ? formatDateTime(request.original_check_in)
                             : '—'}
                         </td>
                       )}
-                      {isManager && (
+                      {isManager && hasCorrectionRequests && (
                         <td className='whitespace-nowrap text-xs text-slate-500'>
                           {request.request_type === 'ATTENDANCE_CORRECTION'
                             ? formatDateTime(request.original_check_out)
@@ -231,15 +330,27 @@ const RequestHistory = ({
                           ? `Proposed: ${request.proposed_check_in
                               ? formatDateTime(request.proposed_check_in)
                               : 'unchanged'}`
-                          : formatDateTime(request.start_time)}
+                          : request.request_type === 'LEAVE'
+                            ? formatDate(request.start_date)
+                            : formatDateTime(request.start_time)}
                       </td>
                       <td className='text-xs text-slate-500'>
                         {request.request_type === 'ATTENDANCE_CORRECTION'
                           ? `Proposed: ${request.proposed_check_out
                               ? formatDateTime(request.proposed_check_out)
                               : 'unchanged'}`
-                          : formatDateTime(request.end_time)}
+                          : request.request_type === 'LEAVE'
+                            ? formatDate(request.end_date)
+                            : formatDateTime(request.end_time)}
                       </td>
+                      {hasOvertimeRequests && (
+                        <td className='text-xs text-slate-500'>
+                          {request.request_type === 'OVERTIME' &&
+                          request.confirmed_minutes != null
+                            ? request.confirmed_minutes
+                            : '—'}
+                        </td>
+                      )}
                       <td
                         className='max-w-xs truncate text-slate-500'
                         title={request.reason}
@@ -273,9 +384,7 @@ const RequestHistory = ({
                               <button
                                 type='button'
                                 aria-label={`Approve request ${request.request_id}`}
-                                onClick={() =>
-                                  openReview(request.request_id, 'APPROVED')
-                                }
+                                onClick={() => openReview(request, 'APPROVED')}
                                 disabled={isProcessing || request.is_self_review}
                                 title={request.is_self_review ? 'Another manager must review this request' : undefined}
                                 className='p-1.5 rounded-md bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors'
@@ -285,9 +394,7 @@ const RequestHistory = ({
                               <button
                                 type='button'
                                 aria-label={`Reject request ${request.request_id}`}
-                                onClick={() =>
-                                  openReview(request.request_id, 'REJECTED')
-                                }
+                                onClick={() => openReview(request, 'REJECTED')}
                                 disabled={isProcessing || request.is_self_review}
                                 title={request.is_self_review ? 'Another manager must review this request' : undefined}
                                 className='p-1.5 rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors'
@@ -330,12 +437,32 @@ const RequestHistory = ({
               {pendingReview.status === 'APPROVED' ? 'approve' : 'reject'} this
               request?
             </p>
+            {pendingReview.requestType === 'OVERTIME' &&
+              pendingReview.status === 'APPROVED' && (
+                <label className='mt-4 block text-sm font-medium text-slate-700'>
+                  Confirmed actual overtime minutes (up to{' '}
+                  {pendingReview.submittedDurationMinutes})
+                  <input
+                    className='mt-2 w-full'
+                    type='number'
+                    min='1'
+                    max={pendingReview.submittedDurationMinutes}
+                    step='1'
+                    required
+                    value={confirmedMinutes}
+                    onChange={(event) =>
+                      setConfirmedMinutes(event.target.value)
+                    }
+                    aria-label='Confirmed actual overtime minutes'
+                  />
+                </label>
+              )}
             {reviewError && (
               <p role='alert' className='mt-3 text-sm text-rose-600'>
                 {reviewError}
               </p>
             )}
-            {pendingReview.status === 'REJECTED' && (
+            {rejectionReasonRequired && (
               <label className='mt-4 block text-sm font-medium text-slate-700'>
                 Rejection reason
                 <textarea
@@ -361,8 +488,11 @@ const RequestHistory = ({
                 onClick={confirmReview}
                 disabled={
                   isProcessing ||
-                  (pendingReview.status === 'REJECTED' &&
-                    rejectionReason.trim() === '')
+                  (rejectionReasonRequired &&
+                    rejectionReason.trim() === '') ||
+                  (pendingReview.requestType === 'OVERTIME' &&
+                    pendingReview.status === 'APPROVED' &&
+                    !overtimeMinutesValid)
                 }
                 className={
                   pendingReview.status === 'APPROVED'

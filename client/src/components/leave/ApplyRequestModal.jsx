@@ -1,8 +1,11 @@
 import { CalendarDays, FileText, Send, X } from 'lucide-react'
 import { useState } from 'react'
+import { parseVietnamLocalDateTime, toVietnamDateTimeLocal } from '../../utils/overtime-time'
 
 const initialForm = {
   request_type: 'LEAVE',
+  start_date: '',
+  end_date: '',
   start_time: '',
   end_time: '',
   proposed_check_in: '',
@@ -10,44 +13,53 @@ const initialForm = {
   reason: '',
 }
 
+const createInitialForm = (overtimeOnly, initialOvertimeInterval) => ({
+  ...initialForm,
+  request_type: overtimeOnly ? 'OVERTIME' : 'LEAVE',
+  start_time: initialOvertimeInterval?.start_time
+    ? toVietnamDateTimeLocal(initialOvertimeInterval.start_time)
+    : '',
+  end_time: initialOvertimeInterval?.end_time
+    ? toVietnamDateTimeLocal(initialOvertimeInterval.end_time)
+    : '',
+})
+
 const requestTypes = [
   { value: 'LEAVE', label: 'Leave' },
   { value: 'OVERTIME', label: 'Overtime' },
   { value: 'ATTENDANCE_CORRECTION', label: 'Attendance correction' },
 ]
 
-const parseDateTime = (value) => {
-  if (typeof value !== 'string' || value.trim() === '') return null
-  const match = value.match(
-    /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/,
-  )
-  if (!match) return null
-  const [, yearText, monthText, dayText, hourText, minuteText, secondText] =
-    match
-  const year = Number(yearText)
-  const month = Number(monthText)
-  const day = Number(dayText)
-  const date = new Date(year, month - 1, day)
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return null
-  }
-  date.setHours(Number(hourText), Number(minuteText), Number(secondText ?? 0), 0)
-  return Number.isNaN(date.getTime()) ? null : date
+const formatAttendanceTimestamp = (value, fallback) => {
+  if (typeof value !== 'string' || value.trim() === '') return fallback
+  const raw = value.trim()
+  const timezoneAware = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)
+  const isUtcMysqlDateTime =
+    /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?$/.test(raw)
+  const parseValue = timezoneAware
+    ? raw
+    : isUtcMysqlDateTime
+      ? `${raw.replace(' ', 'T')}Z`
+      : raw
+  const date = new Date(parseValue)
+  if (Number.isNaN(date.getTime())) return raw.replace('T', ' ')
+
+  return date.toLocaleString('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
 }
 
 const formatAttendanceOption = (record) => {
-  const checkIn =
-    typeof record.check_in === 'string' && record.check_in.trim()
-      ? record.check_in.replace('T', ' ')
-      : 'Check-in unavailable'
-  const checkOut =
-    typeof record.check_out === 'string' && record.check_out.trim()
-      ? record.check_out.replace('T', ' ')
-      : 'Missing check-out'
+  const checkIn = formatAttendanceTimestamp(
+    record.check_in,
+    'Check-in unavailable',
+  )
+  const checkOut = formatAttendanceTimestamp(
+    record.check_out,
+    'Missing check-out',
+  )
   return `Attendance #${record.attendance_id} · ${checkIn} – ${checkOut}`
 }
 
@@ -56,8 +68,12 @@ const ApplyRequestModal = ({
   onClose,
   onSubmit,
   attendanceRecords = [],
+  overtimeOnly = false,
+  initialOvertimeInterval = null,
 }) => {
-  const [form, setForm] = useState(initialForm)
+  const [form, setForm] = useState(() =>
+    createInitialForm(overtimeOnly, initialOvertimeInterval),
+  )
   const [dateRangeError, setDateRangeError] = useState(false)
   const [selectedAttendanceId, setSelectedAttendanceId] = useState('')
   const [submitError, setSubmitError] = useState('')
@@ -71,6 +87,47 @@ const ApplyRequestModal = ({
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (form.request_type === 'LEAVE') {
+      if (!form.start_date || !form.end_date || form.end_date < form.start_date) {
+        setDateRangeError(true)
+        return
+      }
+
+      const result = await onSubmit({
+        request_type: 'LEAVE',
+        start_date: form.start_date,
+        end_date: form.end_date,
+        reason: form.reason.trim(),
+      })
+      if (!result?.ok) {
+        setSubmitError(result?.message ?? 'The request could not be submitted.')
+        return
+      }
+      onClose()
+      return
+    }
+
+    if (form.request_type === 'OVERTIME') {
+      const start = parseVietnamLocalDateTime(form.start_time)
+      const end = parseVietnamLocalDateTime(form.end_time)
+      if (start == null || end == null || end <= start) {
+        setDateRangeError(true)
+        return
+      }
+      const result = await onSubmit({
+        request_type: 'OVERTIME',
+        start_time: form.start_time,
+        end_time: form.end_time,
+        reason: form.reason.trim(),
+      })
+      if (!result?.ok) {
+        setSubmitError(result?.message ?? 'The request could not be submitted.')
+        return
+      }
+      onClose()
+      return
+    }
+
     if (form.request_type === 'ATTENDANCE_CORRECTION') {
       if (!form.proposed_check_in && !form.proposed_check_out) {
         setDateRangeError(true)
@@ -95,47 +152,9 @@ const ApplyRequestModal = ({
         setSubmitError(result?.message ?? 'The request could not be submitted.')
         return
       }
-      setForm({ ...initialForm })
-      setDateRangeError(false)
-      setSelectedAttendanceId('')
-      setSubmitError('')
       onClose()
       return
     }
-
-    const startTime = parseDateTime(form.start_time)?.getTime()
-    const endTime = parseDateTime(form.end_time)?.getTime()
-
-    if (
-      !Number.isFinite(startTime) ||
-      !Number.isFinite(endTime) ||
-      endTime <= startTime
-    ) {
-      setDateRangeError(true)
-      return
-    }
-
-    if (
-      form.request_type === 'ATTENDANCE_CORRECTION' &&
-      !attendanceRecords.some(
-        (record) => record.attendance_id === Number(selectedAttendanceId),
-      )
-    ) {
-      setSubmitError('Select an attendance record to correct.')
-      return
-    }
-
-    const result = onSubmit(form, selectedAttendanceId)
-    if (!result?.ok) {
-      setSubmitError(result?.message ?? 'The request could not be submitted.')
-      return
-    }
-
-    setForm({ ...initialForm })
-    setDateRangeError(false)
-    setSelectedAttendanceId('')
-    setSubmitError('')
-    onClose()
   }
 
   if (!open) return null
@@ -151,9 +170,13 @@ const ApplyRequestModal = ({
       >
         <div className='flex items-center justify-between p-6 pb-0'>
           <div>
-            <h2 className='text-lg font-semibold'>Submit a Request</h2>
+            <h2 className='text-lg font-semibold'>
+              {overtimeOnly ? 'Review suggested overtime' : 'Submit a Request'}
+            </h2>
             <p className='mt-0.5 text-sm text-slate-400'>
-              Submit your request for approval
+              {overtimeOnly
+                ? 'Review or adjust the interval before submitting it for manager confirmation.'
+                : 'Submit your request for approval'}
             </p>
           </div>
           <button
@@ -167,23 +190,25 @@ const ApplyRequestModal = ({
         </div>
 
         <form onSubmit={handleSubmit} className='space-y-5 p-6'>
-          <div>
-            <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
-              <FileText className='h-4 w-4 text-slate-400' /> Request Type
-            </label>
-            <select
-              name='request_type'
-              value={form.request_type}
-              onChange={updateField}
-              required
-            >
-              {requestTypes.map((type) => (
-                <option key={type.value} value={type.value}>
-                  {type.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {!overtimeOnly && (
+            <div>
+              <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
+                <FileText className='h-4 w-4 text-slate-400' /> Request Type
+              </label>
+              <select
+                name='request_type'
+                value={form.request_type}
+                onChange={updateField}
+                required
+              >
+                {requestTypes.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {form.request_type === 'ATTENDANCE_CORRECTION' && (
             <div>
@@ -250,6 +275,43 @@ const ApplyRequestModal = ({
                 </p>
               )}
             </div>
+          ) : form.request_type === 'LEAVE' ? (
+            <div>
+              <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
+                <CalendarDays className='h-4 w-4 text-slate-400' /> Leave dates
+              </label>
+              <div className='grid grid-cols-2 gap-4'>
+                <label className='text-xs text-slate-500'>
+                  Start date
+                  <input
+                    className='mt-1'
+                    type='date'
+                    name='start_date'
+                    value={form.start_date}
+                    onChange={updateField}
+                    required
+                  />
+                </label>
+                <label className='text-xs text-slate-500'>
+                  End date (inclusive)
+                  <input
+                    className='mt-1'
+                    type='date'
+                    name='end_date'
+                    value={form.end_date}
+                    onChange={updateField}
+                    min={form.start_date || undefined}
+                    required
+                  />
+                </label>
+              </div>
+              {dateRangeError && (
+                <p role='alert' className='mt-2 text-sm text-rose-600'>
+                  Select valid dates and make sure the end date is not before
+                  the start date.
+                </p>
+              )}
+            </div>
           ) : (
             <div>
               <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
@@ -280,8 +342,8 @@ const ApplyRequestModal = ({
               </div>
               {dateRangeError && (
                 <p role='alert' className='mt-2 text-sm text-rose-600'>
-                  Enter valid times, and make sure the end time is later than the
-                  start time.
+                  Enter valid Vietnam-local times, with the end later than the
+                  start. Overnight intervals are supported.
                 </p>
               )}
             </div>

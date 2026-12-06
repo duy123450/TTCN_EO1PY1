@@ -60,6 +60,16 @@ const PayrollEmployeeDetails = ({
                 : undefined
             } />
             <Metric
+              label='Manager-confirmed overtime (all fetched approvals)'
+              value={
+                typeof employeePayroll.managerConfirmedOvertimeMinutes ===
+                'number'
+                  ? `${employeePayroll.managerConfirmedOvertimeMinutes} minutes`
+                  : 'Unavailable'
+              }
+              note='Duration only; not allocated to this payroll month or pay.'
+            />
+            <Metric
               label='Approved additional overtime'
               value={formatHours(
                 employeePayroll.approvedAdditionalOvertimeMinutes ??
