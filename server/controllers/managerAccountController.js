@@ -121,7 +121,7 @@ const updateManagerAccountStatus = async (req, res) => {
         }
 
         await connection.execute(
-            'UPDATE users SET account_status = ? WHERE user_id = ? AND role = \'MANAGER\'',
+            `UPDATE users SET account_status = ? WHERE user_id = ? AND role = 'MANAGER'`,
             [nextStatus, id],
         )
         await connection.execute(
