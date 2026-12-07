@@ -13,6 +13,7 @@ import Availability from './pages/Availability'
 import WorkSchedule from './pages/WorkSchedule'
 import Profile from './pages/Profile'
 import AttendanceHours from './pages/AttendanceHours'
+import SalaryConfigs from './pages/SalaryConfigs'
 
 const workScheduleElement = <WorkSchedule />
 
@@ -111,6 +112,14 @@ const App = () => {
               element={
                 <ProtectedRoute allowedRoles={['MANAGER']}>
                   <AttendanceHours />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path='/salary-configs'
+              element={
+                <ProtectedRoute allowedRoles={['MANAGER']}>
+                  <SalaryConfigs />
                 </ProtectedRoute>
               }
             />

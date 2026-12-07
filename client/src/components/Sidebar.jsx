@@ -39,6 +39,7 @@ const Sidebar = ({ role = 'EMPLOYEE' }) => {
     { name: 'Lịch làm việc', href: '/work-schedule', icon: CalendarIcon },
     { name: 'Chấm công', href: '/attendance', icon: CalendarCheckIcon },
     { name: 'Tổng hợp giờ công', href: '/attendance-hours', icon: Clock3Icon },
+    { name: 'Cấu hình lương', href: '/salary-configs', icon: DollarSignIcon },
     { name: 'Yêu cầu', href: '/request', icon: ClipboardListIcon },
     { name: 'Tiền lương', href: '/payroll', icon: DollarSignIcon },
     { name: 'Báo cáo', href: '/reports', icon: BarChart3Icon },

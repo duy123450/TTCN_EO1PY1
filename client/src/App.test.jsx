@@ -140,4 +140,37 @@ describe('ADMIN application layout', () => {
       screen.queryByRole('heading', { name: 'Tổng hợp giờ công' }),
     ).toBeNull()
   })
+
+  it('allows only managers to open UC-16 salary configuration', async () => {
+    state.refreshUser = {
+      user_id: 104,
+      username: 'manager-user',
+      role: 'MANAGER',
+    }
+    state.api.get.mockImplementation((path) => {
+      if (path === '/salary-configs') {
+        return Promise.resolve({ data: { success: true, data: [] } })
+      }
+      return Promise.resolve({ data: { data: [] } })
+    })
+    const managerApp = renderApp('/salary-configs')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Cấu hình lương' }),
+    ).toBeTruthy()
+    expect(state.api.get).toHaveBeenCalledWith('/salary-configs')
+    managerApp.unmount()
+
+    state.api.get.mockClear()
+    state.refreshUser = {
+      user_id: 105,
+      username: 'employee-user',
+      role: 'EMPLOYEE',
+    }
+    renderApp('/salary-configs')
+
+    await screen.findAllByRole('link', { name: 'Lịch làm việc của tôi' })
+    expect(state.api.get).not.toHaveBeenCalledWith('/salary-configs')
+    expect(screen.queryByRole('heading', { name: 'Cấu hình lương' })).toBeNull()
+  })
 })
