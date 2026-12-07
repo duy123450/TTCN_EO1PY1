@@ -11,23 +11,23 @@ const LoginLanding = () => {
   const portalOptions = [
     {
       to: '/login/admin',
-      title: 'Admin Portal',
+      title: 'Cổng Quản trị viên',
       description:
-        'Manage system accounts, roles, and access permissions.',
+        'Quản lý tài khoản hệ thống, vai trò và quyền truy cập.',
       icon: ShieldCheckIcon,
     },
     {
       to: '/login/manager',
-      title: 'Manager Portal',
+      title: 'Cổng Quản lý',
       description:
-        'Manage employee information, create work schedules, monitor attendance, handle employee requests, and manage payroll.',
+        'Quản lý thông tin nhân viên, lập lịch làm việc, theo dõi chấm công, xử lý yêu cầu và quản lý tiền lương.',
       icon: BriefcaseBusinessIcon,
     },
     {
       to: '/login/employee',
-      title: 'Employee Portal',
+      title: 'Cổng Nhân viên',
       description:
-        'View your weekly schedule, register your availability, check in and out, submit requests, and view your personal payslip.',
+        'Xem lịch làm việc tuần, đăng ký thời gian có thể làm, chấm công, gửi yêu cầu và xem phiếu lương cá nhân.',
       icon: UserIcon,
     },
   ]
@@ -41,10 +41,10 @@ const LoginLanding = () => {
           {/* Header */}
           <div className='mb-10 text-center md:text-left'>
             <h2 className='text-3xl font-medium text-text-primary tracking-tight mb-3'>
-              Welcome Back
+              Chào mừng bạn quay lại
             </h2>
             <p className='text-text-secondary'>
-              Select your portal to securely access the system.
+              Chọn cổng phù hợp để truy cập hệ thống an toàn.
             </p>
           </div>
 
@@ -75,7 +75,7 @@ const LoginLanding = () => {
 
           {/* Footer */}
           <div className='mt-12 text-center md:text-left text-sm text-text-secondary'>
-            <p>© {new Date().getFullYear()} nerfIori. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} nerfIori. Bảo lưu mọi quyền.</p>
           </div>
         </div>
       </div>

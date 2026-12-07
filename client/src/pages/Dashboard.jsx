@@ -32,7 +32,7 @@ const Dashboard = () => {
   if (!data)
     return (
       <p className='text-center text-slate-500 py-12'>
-        Failed to load dashboard
+        Không thể tải bảng điều khiển.
       </p>
     )
 
@@ -43,7 +43,7 @@ const Dashboard = () => {
 
   return (
     <p className='py-12 text-center text-text-secondary'>
-      Dashboard unavailable for this role.
+      Bảng điều khiển không khả dụng cho vai trò này.
     </p>
   )
 }

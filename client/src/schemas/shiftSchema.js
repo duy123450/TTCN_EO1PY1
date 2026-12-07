@@ -32,20 +32,20 @@ export const createShiftEditorSchema = ({
             employees.some(
               (employee) => String(employee.employee_id) === value,
             ),
-          { error: 'Select an employee for this shift.' },
+          { error: 'Vui lòng chọn nhân viên cho ca làm này.' },
         )
         .transform((value) => positiveIntegerIdSchema.parse(value)),
       work_date: z.string().refine(
         (value) => dateStringSchema.safeParse(value).success,
-        { error: 'Enter a valid work date.' },
+        { error: 'Vui lòng nhập ngày làm việc hợp lệ.' },
       ),
       start_time: z.string().refine(
         (value) => timeStringSchema.safeParse(value).success,
-        { error: 'Enter a valid start time and end time.' },
+        { error: 'Vui lòng nhập giờ bắt đầu và giờ kết thúc hợp lệ.' },
       ),
       end_time: z.string().refine(
         (value) => timeStringSchema.safeParse(value).success,
-        { error: 'Enter a valid start time and end time.' },
+        { error: 'Vui lòng nhập giờ bắt đầu và giờ kết thúc hợp lệ.' },
       ),
     })
     .strict()
@@ -57,7 +57,7 @@ export const createShiftEditorSchema = ({
         context.addIssue({
           code: 'custom',
           path: ['work_date'],
-          message: 'The work date must be within the selected week.',
+          message: 'Ngày làm việc phải nằm trong tuần đã chọn.',
         })
       }
 
@@ -71,7 +71,7 @@ export const createShiftEditorSchema = ({
           code: 'custom',
           path: ['end_time'],
           message:
-            'The end time must be later than the start time. Overnight shifts are not allowed.',
+            'Giờ kết thúc phải sau giờ bắt đầu. Ca làm qua đêm không được hỗ trợ.',
         })
         return
       }
@@ -108,7 +108,7 @@ export const createShiftEditorSchema = ({
           code: 'custom',
           path: ['shift'],
           message:
-            'This shift overlaps another shift assigned to the same employee on this date.',
+            'Ca làm này bị trùng với một ca khác đã phân cho nhân viên trong ngày.',
         })
       }
     })

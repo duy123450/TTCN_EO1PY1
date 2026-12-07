@@ -12,6 +12,7 @@ import LoginForm from './components/LoginForm'
 import Availability from './pages/Availability'
 import WorkSchedule from './pages/WorkSchedule'
 import Profile from './pages/Profile'
+import AttendanceHours from './pages/AttendanceHours'
 
 const workScheduleElement = <WorkSchedule />
 
@@ -35,8 +36,8 @@ const App = () => {
             <PublicRoute>
               <LoginForm
                 role='EMPLOYEE'
-                title='Employee Portal'
-                subtitle='Sign in to access your account'
+                title='Cổng Nhân viên'
+                subtitle='Đăng nhập để truy cập tài khoản của bạn'
               />
             </PublicRoute>
           }
@@ -47,8 +48,8 @@ const App = () => {
             <PublicRoute>
               <LoginForm
                 role='MANAGER'
-                title='Manager Portal'
-                subtitle='Review team performance and manage approval requests.'
+                title='Cổng Quản lý'
+                subtitle='Theo dõi hoạt động của đội ngũ và xử lý các yêu cầu phê duyệt.'
               />
             </PublicRoute>
           }
@@ -59,81 +60,95 @@ const App = () => {
             <PublicRoute>
               <LoginForm
                 role='ADMIN'
-                title='Admin Portal'
-                subtitle='Manage system accounts, roles, and access permissions.'
+                title='Cổng Quản trị viên'
+                subtitle='Quản lý tài khoản hệ thống, vai trò và quyền truy cập.'
               />
             </PublicRoute>
           }
         />
 
         <Route
-          path='/admin-dashboard'
           element={
-            <ProtectedRoute allowedRoles={['ADMIN']}>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'EMPLOYEE']}>
               <Layout />
             </ProtectedRoute>
           }
         >
-          <Route path='/dashboard' element={<Dashboard />} />
           <Route
-            path='/employees'
+            path='/admin-dashboard'
             element={
-              <ProtectedRoute allowedRoles={['MANAGER']}>
-                <Employees />
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <Dashboard />
               </ProtectedRoute>
             }
           />
+
           <Route
-            path='/profile'
             element={
-              <ProtectedRoute allowedRoles={['EMPLOYEE']}>
-                <Profile />
-              </ProtectedRoute>
+              <ProtectedRoute allowedRoles={['MANAGER', 'EMPLOYEE']} />
             }
-          />
-          <Route path='/attendance' element={<Attendance />} />
-          <Route path='/request' element={<Request />} />
-          <Route path='/payroll' element={<Payroll />} />
-          <Route
-            path='/availability'
-            element={
-              <ProtectedRoute allowedRoles={['MANAGER']}>
-                <Availability />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path='/my-availability'
-            element={
-              <ProtectedRoute allowedRoles={['EMPLOYEE']}>
-                <Availability />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path='/work-schedule'
-            element={
-              <ProtectedRoute allowedRoles={['MANAGER']}>
-                {workScheduleElement}
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path='/my-schedule'
-            element={
-              <ProtectedRoute allowedRoles={['EMPLOYEE']}>
-                {workScheduleElement}
-              </ProtectedRoute>
-            }
-          />
+          >
+            <Route path='/dashboard' element={<Dashboard />} />
+            <Route
+              path='/employees'
+              element={
+                <ProtectedRoute allowedRoles={['MANAGER']}>
+                  <Employees />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path='/profile'
+              element={
+                <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                  <Profile />
+                </ProtectedRoute>
+              }
+            />
+            <Route path='/attendance' element={<Attendance />} />
+            <Route
+              path='/attendance-hours'
+              element={
+                <ProtectedRoute allowedRoles={['MANAGER']}>
+                  <AttendanceHours />
+                </ProtectedRoute>
+              }
+            />
+            <Route path='/request' element={<Request />} />
+            <Route path='/payroll' element={<Payroll />} />
+            <Route
+              path='/availability'
+              element={
+                <ProtectedRoute allowedRoles={['MANAGER']}>
+                  <Availability />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path='/my-availability'
+              element={
+                <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                  <Availability />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path='/work-schedule'
+              element={
+                <ProtectedRoute allowedRoles={['MANAGER']}>
+                  {workScheduleElement}
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path='/my-schedule'
+              element={
+                <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                  {workScheduleElement}
+                </ProtectedRoute>
+              }
+            />
+          </Route>
         </Route>
 
         <Route path='*' element={<Navigate to='/dashboard' replace />} />

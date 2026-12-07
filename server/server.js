@@ -9,6 +9,8 @@ import availabilityRoutes from './routes/availabilityRoutes.js'
 import attendanceRoutes from './routes/attendanceRoutes.js'
 import leaveRequestRoutes from './routes/leaveRequestRoutes.js'
 import overtimeRequestRoutes from './routes/overtimeRequestRoutes.js'
+import managerAccountRoutes from './routes/managerAccountRoutes.js'
+import shiftExchangeRoutes from './routes/shiftExchangeRoutes.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -47,6 +49,8 @@ app.use('/api/availability', availabilityRoutes)
 app.use('/api/attendance', attendanceRoutes)
 app.use('/api/leave-requests', leaveRequestRoutes)
 app.use('/api/overtime-requests', overtimeRequestRoutes)
+app.use('/api/admin/managers', managerAccountRoutes)
+app.use('/api/shift-exchanges', shiftExchangeRoutes)
 
 app.get('/', (req, res) => {
     res.json({

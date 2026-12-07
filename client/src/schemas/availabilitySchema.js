@@ -29,7 +29,7 @@ export const createAvailabilityFormSchema = (dayNames) =>
           context.addIssue({
             code: 'custom',
             path: ['days', dayIndex, 'isOff'],
-            message: `${dayName} cannot be off and available.`,
+            message: `${dayName} không thể vừa nghỉ vừa đăng ký thời gian làm.`,
           })
           return
         }
@@ -49,7 +49,7 @@ export const createAvailabilityFormSchema = (dayNames) =>
                 intervalIndex,
                 missingField,
               ],
-              message: `Enter both times for every ${dayName} interval.`,
+              message: `Vui lòng nhập cả giờ bắt đầu và kết thúc cho mỗi khung giờ vào ${dayName}.`,
             })
             return
           }
@@ -61,7 +61,7 @@ export const createAvailabilityFormSchema = (dayNames) =>
             context.addIssue({
               code: 'custom',
               path: ['days', dayIndex, 'intervals', intervalIndex, 'start_time'],
-              message: `Enter valid 24-hour times for every ${dayName} interval.`,
+              message: `Vui lòng nhập giờ hợp lệ theo định dạng 24 giờ cho mỗi khung giờ vào ${dayName}.`,
             })
             return
           }
@@ -70,7 +70,7 @@ export const createAvailabilityFormSchema = (dayNames) =>
             context.addIssue({
               code: 'custom',
               path: ['days', dayIndex, 'intervals', intervalIndex, 'end_time'],
-              message: `${dayName} intervals must end after they start.`,
+              message: `Khung giờ vào ${dayName} phải kết thúc sau khi bắt đầu.`,
             })
             return
           }
@@ -95,7 +95,7 @@ export const createAvailabilityFormSchema = (dayNames) =>
                 sortedIntervals[index].intervalIndex,
                 'start_time',
               ],
-              message: `${dayName} intervals cannot overlap.`,
+              message: `Các khung giờ vào ${dayName} không được chồng lấn.`,
             })
             break
           }

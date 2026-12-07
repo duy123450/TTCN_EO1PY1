@@ -12,14 +12,14 @@ const formatTime = (time) => {
   const minutes = getMinutes(time)
   if (minutes === null) return '—'
   const date = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60)
-  return new Intl.DateTimeFormat('en', {
+  return new Intl.DateTimeFormat('vi-VN', {
     hour: 'numeric',
     minute: '2-digit',
   }).format(date)
 }
 
 const formatDate = (date) =>
-  new Intl.DateTimeFormat('en', {
+  new Intl.DateTimeFormat('vi-VN', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -61,12 +61,12 @@ const ManagerScheduleView = ({
     )
 
   const getAvailabilityLabel = (records) => {
-    if (records.length === 0) return 'Not submitted'
-    if (records.some((record) => record.is_off)) return 'Off'
+    if (records.length === 0) return 'Chưa đăng ký'
+    if (records.some((record) => record.is_off)) return 'Nghỉ'
     const intervals = records.filter(
       (record) => record.start_time && record.end_time,
     )
-    if (intervals.length === 0) return 'Not submitted'
+    if (intervals.length === 0) return 'Chưa đăng ký'
     return intervals
       .map(
         (record) =>
@@ -80,7 +80,7 @@ const ManagerScheduleView = ({
     const shiftStart = getMinutes(shift.start_time)
     const shiftEnd = getMinutes(shift.end_time)
     if (shiftStart === null || shiftEnd === null || shiftEnd <= shiftStart) {
-      warnings.push('Shift has an invalid time range.')
+      warnings.push('Ca làm có khoảng thời gian không hợp lệ.')
     }
 
     const overlaps = shifts.some((otherShift) => {
@@ -104,15 +104,15 @@ const ManagerScheduleView = ({
       )
     })
     if (overlaps) {
-      warnings.push('Shift overlaps another shift assigned to this employee.')
+      warnings.push('Ca làm bị trùng với ca khác đã phân cho nhân viên này.')
     }
 
     const records = getDayAvailability(shift.employee_id, shift.work_date)
     if (records.length === 0) {
-      return [...warnings, 'Availability not submitted for this day.']
+      return [...warnings, 'Nhân viên chưa đăng ký thời gian có thể làm trong ngày này.']
     }
     if (records.some((record) => record.is_off)) {
-      return [...warnings, 'Employee marked this day off.']
+      return [...warnings, 'Nhân viên đã đánh dấu ngày này là ngày nghỉ.']
     }
 
     const fitsInterval = records.some((record) => {
@@ -128,7 +128,7 @@ const ManagerScheduleView = ({
       )
     })
     if (!fitsInterval) {
-      warnings.push('Shift falls outside submitted availability.')
+      warnings.push('Ca làm nằm ngoài khung giờ nhân viên đã đăng ký.')
     }
     return warnings
   }
@@ -148,25 +148,25 @@ const ManagerScheduleView = ({
         <div>
           <p className='font-semibold text-text-primary'>
             {hasUnsavedChanges
-              ? 'Unsaved changes'
+              ? 'Có thay đổi chưa lưu'
               : hasDraftShifts
-                ? 'Draft saved'
+                ? 'Đã lưu bản nháp'
                 : isPublished
-                  ? 'Schedule published'
-                  : 'Draft not saved'}
+                  ? 'Lịch đã công bố'
+                  : 'Bản nháp chưa được lưu'}
           </p>
           <p className='mt-1 text-sm text-text-secondary'>
             {hasUnsavedChanges
-              ? 'There are changes that have not been saved to the draft.'
+              ? 'Các thay đổi chưa được lưu vào bản nháp.'
               : hasDraftShifts
-                ? 'Draft shifts are saved, but employees will not see them until they are published.'
+                ? 'Ca làm nháp đã được lưu, nhưng nhân viên chưa thể xem cho đến khi lịch được công bố.'
                 : isPublished
-                  ? 'Employees can see this schedule. Changes to published shifts take effect immediately.'
-                  : 'Employees will not see this schedule until it is published. An empty week can also be published.'}
+                  ? 'Nhân viên có thể xem lịch này. Thay đổi đối với ca đã công bố sẽ có hiệu lực ngay.'
+                  : 'Nhân viên chưa thể xem lịch cho đến khi được công bố. Bạn cũng có thể công bố tuần không có ca làm.'}
           </p>
           {hasUnsavedChanges && (
             <p className='mt-1 text-xs text-amber-700'>
-              Save the draft before publishing changes.
+              Hãy lưu bản nháp trước khi công bố thay đổi.
             </p>
           )}
         </div>
@@ -177,7 +177,7 @@ const ManagerScheduleView = ({
             disabled={!hasUnsavedChanges || isSaving || isPublishing}
             className='btn-secondary'
           >
-            {isSaving ? 'Saving…' : 'Save Draft'}
+            {isSaving ? 'Đang lưu…' : 'Lưu bản nháp'}
           </button>
           <button
             type='button'
@@ -185,7 +185,7 @@ const ManagerScheduleView = ({
             disabled={hasUnsavedChanges || isSaving || isPublishing}
             className='btn-primary'
           >
-            {isPublishing ? 'Publishing…' : 'Publish Schedule'}
+            {isPublishing ? 'Đang công bố…' : 'Công bố lịch'}
           </button>
         </div>
       </section>
@@ -214,7 +214,7 @@ const ManagerScheduleView = ({
                   className='btn-secondary'
                 >
                   <CalendarPlusIcon className='size-4' />
-                  Add shift
+                  Thêm ca làm
                 </button>
               </div>
 
@@ -235,7 +235,7 @@ const ManagerScheduleView = ({
                         >
                           <div>
                             <p className='font-medium text-text-primary'>
-                              {employee?.full_name ?? 'Employee unavailable'}
+                              {employee?.full_name ?? 'Không tìm thấy nhân viên'}
                             </p>
                             <span
                               className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -245,8 +245,8 @@ const ManagerScheduleView = ({
                               }`}
                             >
                               {shift.shift_status === 'DRAFT'
-                                ? 'Draft'
-                                : 'Published'}
+                                ? 'Bản nháp'
+                                : 'Đã công bố'}
                             </span>
                             <p className='mt-1 text-sm text-text-secondary'>
                               {formatTime(shift.start_time)} –{' '}
@@ -266,7 +266,7 @@ const ManagerScheduleView = ({
                               type='button'
                               onClick={() => setEditing({ dateKey: day.dateKey, shift })}
                               disabled={isSaving || isPublishing}
-                              aria-label={`Edit ${employee?.full_name ?? 'employee'} shift`}
+                              aria-label={`Chỉnh sửa ca làm của ${employee?.full_name ?? 'nhân viên'}`}
                               className='rounded-lg border border-border p-2 text-text-secondary hover:bg-background'
                             >
                               <PencilIcon className='size-4' />
@@ -275,7 +275,7 @@ const ManagerScheduleView = ({
                               type='button'
                               onClick={() => onDeleteShift(shift.shift_id)}
                               disabled={isSaving || isPublishing}
-                              aria-label={`Delete ${employee?.full_name ?? 'employee'} shift`}
+                              aria-label={`Xóa ca làm của ${employee?.full_name ?? 'nhân viên'}`}
                               className='rounded-lg border border-border p-2 text-rose-700 hover:bg-rose-50'
                             >
                               <Trash2Icon className='size-4' />
@@ -287,13 +287,13 @@ const ManagerScheduleView = ({
                   </div>
                 ) : (
                   <p className='rounded-lg bg-background px-4 py-3 text-sm text-text-secondary'>
-                    No shifts assigned.
+                    Chưa có ca làm được phân công.
                   </p>
                 )}
 
                 <details className='rounded-lg border border-border'>
                   <summary className='cursor-pointer px-4 py-3 text-sm font-medium text-text-primary'>
-                    Availability reference
+                    Tham khảo thời gian có thể làm
                   </summary>
                   <div className='grid gap-2 border-t border-border p-3 sm:grid-cols-2 lg:grid-cols-3'>
                     {employees.map((employee) => {
@@ -302,8 +302,8 @@ const ManagerScheduleView = ({
                         day.dateKey,
                       )
                       const label = getAvailabilityLabel(records)
-                      const isMissing = label === 'Not submitted'
-                      const isOff = label === 'Off'
+                      const isMissing = label === 'Chưa đăng ký'
+                      const isOff = label === 'Nghỉ'
 
                       return (
                         <div

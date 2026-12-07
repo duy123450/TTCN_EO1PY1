@@ -1,3 +1,5 @@
+import { getStatusLabel } from '../../utils/uiText'
+
 const parseDateTime = (value) => {
   if (typeof value !== 'string' || value.trim() === '') return null
   const mysqlDate = value.match(
@@ -14,7 +16,7 @@ const parseDateTime = (value) => {
 const formatDate = (value) => {
   const date = parseDateTime(value)
   return date
-    ? new Intl.DateTimeFormat('en', {
+    ? new Intl.DateTimeFormat('vi-VN', {
         timeZone: 'Asia/Ho_Chi_Minh',
         year: 'numeric',
         month: 'short',
@@ -26,7 +28,7 @@ const formatDate = (value) => {
 const formatTime = (value) => {
   const date = parseDateTime(value)
   return date
-    ? new Intl.DateTimeFormat('en', {
+    ? new Intl.DateTimeFormat('vi-VN', {
         timeZone: 'Asia/Ho_Chi_Minh',
         hour: 'numeric',
         minute: '2-digit',
@@ -43,30 +45,30 @@ const formatWorkingTime = (record) => {
   ) {
     return '—'
   }
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  return `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`
 }
 
 const AttendanceHistory = ({ history }) => (
   <section className='card overflow-hidden'>
     <div className='border-b border-border px-4 py-4 sm:px-6'>
-      <h2 className='font-semibold text-text-primary'>Attendance history</h2>
+      <h2 className='font-semibold text-text-primary'>Lịch sử chấm công</h2>
     </div>
     <div className='overflow-x-auto'>
       <table className='table-modern min-w-[760px]'>
         <thead>
           <tr>
-            <th>Date</th>
-            <th>Check in</th>
-            <th>Check out</th>
-            <th>Working time</th>
-            <th>Attendance information</th>
+            <th>Ngày</th>
+            <th>Giờ vào</th>
+            <th>Giờ ra</th>
+            <th>Thời gian làm việc</th>
+            <th>Thông tin chấm công</th>
           </tr>
         </thead>
         <tbody>
           {history.length === 0 ? (
             <tr>
               <td colSpan={5} className='py-12 text-center text-text-secondary'>
-                No attendance records found.
+                Không tìm thấy bản ghi chấm công.
               </td>
             </tr>
           ) : (
@@ -83,7 +85,7 @@ const AttendanceHistory = ({ history }) => (
                     formatTime(record.check_out)
                   ) : (
                     <span className='badge badge-warning'>
-                      Missing check-out
+                      Chưa chấm công ra
                     </span>
                   )}
                 </td>
@@ -91,7 +93,7 @@ const AttendanceHistory = ({ history }) => (
                   {formatWorkingTime(record)}
                 </td>
                 <td className='text-text-secondary'>
-                  {record.attendance_status ?? 'Status not provided'}
+                  {getStatusLabel(record.attendance_status)}
                   {record.note ? ` · ${record.note}` : ''}
                 </td>
               </tr>

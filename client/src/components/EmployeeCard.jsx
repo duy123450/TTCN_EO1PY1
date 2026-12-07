@@ -1,4 +1,5 @@
 import { LoaderCircle, Lock, Pencil, Trash2, Unlock } from 'lucide-react'
+import { getEmployeeTypeLabel, getStatusLabel } from '../utils/uiText'
 
 const EmployeeCard = ({
   employee,
@@ -12,13 +13,10 @@ const EmployeeCard = ({
 }) => {
   const accountAction =
     employee.account_status === 'ACTIVE'
-      ? { label: 'Lock account', Icon: Lock }
+      ? { label: 'Khóa tài khoản', Icon: Lock }
       : employee.account_status === 'LOCKED'
-        ? { label: 'Unlock account', Icon: Unlock }
+        ? { label: 'Mở khóa tài khoản', Icon: Unlock }
         : null
-
-  const formatStatus = (status) =>
-    status ? status.replaceAll('_', ' ').toLowerCase() : 'Status unavailable'
 
   return (
     <article className='group relative card card-hover overflow-hidden'>
@@ -31,7 +29,7 @@ const EmployeeCard = ({
         <button
           type='button'
           onClick={() => onEdit(employee)}
-          aria-label={`Edit ${employee.full_name || 'employee'}`}
+          aria-label={`Chỉnh sửa ${employee.full_name || 'nhân viên'}`}
           className='rounded-lg bg-surface/90 p-2.5 text-text-secondary shadow-sm transition-colors hover:text-brand'
         >
           <Pencil className='h-4 w-4' />
@@ -39,7 +37,7 @@ const EmployeeCard = ({
         <button
           type='button'
           onClick={() => onDelete(employee)}
-          aria-label={`Delete ${employee.full_name || 'employee'}`}
+          aria-label={`Xóa ${employee.full_name || 'nhân viên'}`}
           disabled={deleteDisabled}
           className='rounded-lg bg-surface/90 p-2.5 text-text-secondary shadow-sm transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50'
         >
@@ -53,7 +51,7 @@ const EmployeeCard = ({
           <button
             type='button'
             onClick={() => onAccountStatusChange(employee)}
-            aria-label={`${accountAction.label} for ${employee.full_name || 'employee'}`}
+            aria-label={`${accountAction.label} cho ${employee.full_name || 'nhân viên'}`}
             title={accountAction.label}
             disabled={accountStatusDisabled}
             className='rounded-lg bg-surface/90 p-2.5 text-text-secondary shadow-sm transition-colors hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50'
@@ -68,16 +66,16 @@ const EmployeeCard = ({
       </div>
       <div className='p-5'>
         <h3 className='font-medium text-text-primary'>
-          {employee.full_name || 'Name unavailable'}
+          {employee.full_name || 'Chưa có tên'}
         </h3>
         <p className='mt-1 text-xs text-text-secondary'>
-          {employee.employee_type?.replaceAll('_', ' ') ?? 'Type unavailable'}
+          {getEmployeeTypeLabel(employee.employee_type)}
         </p>
         <p className='mt-3 text-xs text-text-secondary'>
-          Account status: {formatStatus(employee.account_status)}
+          Trạng thái tài khoản: {getStatusLabel(employee.account_status)}
         </p>
         <p className='mt-1 text-xs text-text-secondary'>
-          Employment status: {formatStatus(employee.employment_status)}
+          Trạng thái làm việc: {getStatusLabel(employee.employment_status)}
         </p>
       </div>
     </article>

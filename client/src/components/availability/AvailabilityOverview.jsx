@@ -1,3 +1,5 @@
+import { getEmployeeTypeLabel } from '../../utils/uiText'
+
 const formatTime = (time) => {
   if (
     typeof time !== 'string' ||
@@ -9,7 +11,7 @@ const formatTime = (time) => {
   const date = new Date(`2000-01-01T${time}`)
   if (Number.isNaN(date.getTime())) return '—'
 
-  return new Intl.DateTimeFormat('en', {
+  return new Intl.DateTimeFormat('vi-VN', {
     hour: 'numeric',
     minute: '2-digit',
   }).format(date)
@@ -24,7 +26,7 @@ const AvailabilityOverview = ({
   if (employees.length === 0) {
     return (
       <p className='rounded-xl border border-dashed border-border bg-surface p-8 text-center text-sm text-text-secondary'>
-        No employees are available to display.
+        Không có nhân viên để hiển thị.
       </p>
     )
   }
@@ -48,13 +50,13 @@ const AvailabilityOverview = ({
                 {employee.full_name}
               </h2>
               <span className='text-xs text-text-secondary'>
-                {employee.employee_type?.replace('_', ' ') ?? 'Employee'}
+                {getEmployeeTypeLabel(employee.employee_type)}
               </span>
             </div>
 
             {employeeRecords.length === 0 ? (
               <p className='rounded-lg bg-slate-50 px-4 py-3 text-sm text-text-secondary'>
-                No availability submitted for this week.
+                Chưa có đăng ký thời gian có thể làm trong tuần này.
               </p>
             ) : (
               <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
@@ -74,7 +76,7 @@ const AvailabilityOverview = ({
                       </h3>
                       {dayOff ? (
                         <p className='mt-2 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-text-secondary'>
-                          Off / unavailable
+                          Nghỉ / không thể làm
                         </p>
                       ) : dayRecords.length > 0 ? (
                         <ul className='mt-2 space-y-1'>
@@ -90,7 +92,7 @@ const AvailabilityOverview = ({
                         </ul>
                       ) : (
                         <p className='mt-2 text-xs text-text-secondary'>
-                          No availability submitted
+                          Chưa đăng ký thời gian có thể làm
                         </p>
                       )}
                     </div>

@@ -25,9 +25,9 @@ const createInitialForm = (overtimeOnly, initialOvertimeInterval) => ({
 })
 
 const requestTypes = [
-  { value: 'LEAVE', label: 'Leave' },
-  { value: 'OVERTIME', label: 'Overtime' },
-  { value: 'ATTENDANCE_CORRECTION', label: 'Attendance correction' },
+  { value: 'LEAVE', label: 'Nghỉ phép' },
+  { value: 'OVERTIME', label: 'Làm thêm giờ' },
+  { value: 'ATTENDANCE_CORRECTION', label: 'Điều chỉnh chấm công' },
 ]
 
 const formatAttendanceTimestamp = (value, fallback) => {
@@ -44,7 +44,7 @@ const formatAttendanceTimestamp = (value, fallback) => {
   const date = new Date(parseValue)
   if (Number.isNaN(date.getTime())) return raw.replace('T', ' ')
 
-  return date.toLocaleString('en-US', {
+  return date.toLocaleString('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -54,13 +54,13 @@ const formatAttendanceTimestamp = (value, fallback) => {
 const formatAttendanceOption = (record) => {
   const checkIn = formatAttendanceTimestamp(
     record.check_in,
-    'Check-in unavailable',
+    'Chưa có giờ vào',
   )
   const checkOut = formatAttendanceTimestamp(
     record.check_out,
-    'Missing check-out',
+    'Chưa có giờ ra',
   )
-  return `Attendance #${record.attendance_id} · ${checkIn} – ${checkOut}`
+  return `Chấm công #${record.attendance_id} · ${checkIn} – ${checkOut}`
 }
 
 const ApplyRequestModal = ({
@@ -100,7 +100,7 @@ const ApplyRequestModal = ({
         reason: form.reason.trim(),
       })
       if (!result?.ok) {
-        setSubmitError(result?.message ?? 'The request could not be submitted.')
+        setSubmitError(result?.message ?? 'Không thể gửi yêu cầu.')
         return
       }
       onClose()
@@ -121,7 +121,7 @@ const ApplyRequestModal = ({
         reason: form.reason.trim(),
       })
       if (!result?.ok) {
-        setSubmitError(result?.message ?? 'The request could not be submitted.')
+        setSubmitError(result?.message ?? 'Không thể gửi yêu cầu.')
         return
       }
       onClose()
@@ -138,7 +138,7 @@ const ApplyRequestModal = ({
           (record) => record.attendance_id === Number(selectedAttendanceId),
         )
       ) {
-        setSubmitError('Select an attendance record to correct.')
+        setSubmitError('Vui lòng chọn bản ghi chấm công cần điều chỉnh.')
         return
       }
       const correctionForm = {
@@ -149,7 +149,7 @@ const ApplyRequestModal = ({
       }
       const result = await onSubmit(correctionForm, selectedAttendanceId)
       if (!result?.ok) {
-        setSubmitError(result?.message ?? 'The request could not be submitted.')
+        setSubmitError(result?.message ?? 'Không thể gửi yêu cầu.')
         return
       }
       onClose()
@@ -171,19 +171,19 @@ const ApplyRequestModal = ({
         <div className='flex items-center justify-between p-6 pb-0'>
           <div>
             <h2 className='text-lg font-semibold'>
-              {overtimeOnly ? 'Review suggested overtime' : 'Submit a Request'}
+              {overtimeOnly ? 'Xem lại thời gian làm thêm đề xuất' : 'Gửi yêu cầu'}
             </h2>
             <p className='mt-0.5 text-sm text-slate-400'>
               {overtimeOnly
-                ? 'Review or adjust the interval before submitting it for manager confirmation.'
-                : 'Submit your request for approval'}
+                ? 'Xem lại hoặc điều chỉnh khoảng thời gian trước khi gửi quản lý phê duyệt.'
+                : 'Gửi yêu cầu để được phê duyệt'}
             </p>
           </div>
           <button
             type='button'
             onClick={onClose}
             className='rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600'
-            aria-label='Close request form'
+            aria-label='Đóng biểu mẫu yêu cầu'
           >
             <X className='h-5 w-5' />
           </button>
@@ -193,7 +193,7 @@ const ApplyRequestModal = ({
           {!overtimeOnly && (
             <div>
               <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
-                <FileText className='h-4 w-4 text-slate-400' /> Request Type
+                <FileText className='h-4 w-4 text-slate-400' /> Loại yêu cầu
               </label>
               <select
                 name='request_type'
@@ -213,7 +213,7 @@ const ApplyRequestModal = ({
           {form.request_type === 'ATTENDANCE_CORRECTION' && (
             <div>
               <label className='mb-2 block text-sm font-medium text-slate-700'>
-                Attendance record
+                Bản ghi chấm công
               </label>
               {attendanceRecords.length > 0 ? (
                 <select
@@ -224,7 +224,7 @@ const ApplyRequestModal = ({
                     setSubmitError('')
                   }}
                 >
-                  <option value=''>Select a record</option>
+                  <option value=''>Chọn bản ghi</option>
                   {attendanceRecords.map((record) => (
                     <option
                       key={record.attendance_id}
@@ -236,7 +236,7 @@ const ApplyRequestModal = ({
                 </select>
               ) : (
                 <p className='text-sm text-slate-500'>
-                  There are no attendance records available to correct.
+                  Không có bản ghi chấm công nào để điều chỉnh.
                 </p>
               )}
             </div>
@@ -246,11 +246,11 @@ const ApplyRequestModal = ({
             <div>
               <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
                 <CalendarDays className='h-4 w-4 text-slate-400' />
-                Proposed attendance times
+                Thời gian chấm công đề xuất
               </label>
               <div className='grid grid-cols-2 gap-4'>
                 <div>
-                  <span className='mb-1 block text-xs text-slate-400'>Check-in</span>
+                  <span className='mb-1 block text-xs text-slate-400'>Giờ vào</span>
                   <input
                     type='datetime-local'
                     name='proposed_check_in'
@@ -259,7 +259,7 @@ const ApplyRequestModal = ({
                   />
                 </div>
                 <div>
-                  <span className='mb-1 block text-xs text-slate-400'>Check-out</span>
+                  <span className='mb-1 block text-xs text-slate-400'>Giờ ra</span>
                   <input
                     type='datetime-local'
                     name='proposed_check_out'
@@ -271,18 +271,18 @@ const ApplyRequestModal = ({
               </div>
               {dateRangeError && (
                 <p role='alert' className='mt-2 text-sm text-rose-600'>
-                  Enter at least one proposed check-in or check-out time.
+                  Vui lòng nhập ít nhất một thời điểm chấm công vào hoặc ra đề xuất.
                 </p>
               )}
             </div>
           ) : form.request_type === 'LEAVE' ? (
             <div>
               <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
-                <CalendarDays className='h-4 w-4 text-slate-400' /> Leave dates
+                <CalendarDays className='h-4 w-4 text-slate-400' /> Thời gian nghỉ phép
               </label>
               <div className='grid grid-cols-2 gap-4'>
                 <label className='text-xs text-slate-500'>
-                  Start date
+                  Ngày bắt đầu
                   <input
                     className='mt-1'
                     type='date'
@@ -293,7 +293,7 @@ const ApplyRequestModal = ({
                   />
                 </label>
                 <label className='text-xs text-slate-500'>
-                  End date (inclusive)
+                  Ngày kết thúc (bao gồm ngày này)
                   <input
                     className='mt-1'
                     type='date'
@@ -307,19 +307,19 @@ const ApplyRequestModal = ({
               </div>
               {dateRangeError && (
                 <p role='alert' className='mt-2 text-sm text-rose-600'>
-                  Select valid dates and make sure the end date is not before
-                  the start date.
+                  Vui lòng chọn ngày hợp lệ và bảo đảm ngày kết thúc không trước
+                  ngày bắt đầu.
                 </p>
               )}
             </div>
           ) : (
             <div>
               <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
-                <CalendarDays className='h-4 w-4 text-slate-400' /> Duration
+                <CalendarDays className='h-4 w-4 text-slate-400' /> Khoảng thời gian
               </label>
               <div className='grid grid-cols-2 gap-4'>
                 <div>
-                  <span className='mb-1 block text-xs text-slate-400'>From</span>
+                  <span className='mb-1 block text-xs text-slate-400'>Từ</span>
                   <input
                     type='datetime-local'
                     name='start_time'
@@ -329,7 +329,7 @@ const ApplyRequestModal = ({
                   />
                 </div>
                 <div>
-                  <span className='mb-1 block text-xs text-slate-400'>To</span>
+                  <span className='mb-1 block text-xs text-slate-400'>Đến</span>
                   <input
                     type='datetime-local'
                     name='end_time'
@@ -342,8 +342,8 @@ const ApplyRequestModal = ({
               </div>
               {dateRangeError && (
                 <p role='alert' className='mt-2 text-sm text-rose-600'>
-                  Enter valid Vietnam-local times, with the end later than the
-                  start. Overnight intervals are supported.
+                  Vui lòng nhập thời gian hợp lệ theo giờ Việt Nam; thời điểm kết
+                  thúc phải sau thời điểm bắt đầu. Có thể đăng ký khung giờ qua đêm.
                 </p>
               )}
             </div>
@@ -351,7 +351,7 @@ const ApplyRequestModal = ({
 
           <div>
             <label className='mb-2 flex items-center gap-2 text-sm font-medium text-slate-700'>
-              Reason
+              Lý do
             </label>
             <textarea
               name='reason'
@@ -360,7 +360,7 @@ const ApplyRequestModal = ({
               required
               rows={3}
               className='resize-none'
-              placeholder='Briefly describe your request...'
+              placeholder='Mô tả ngắn gọn yêu cầu của bạn...'
             />
           </div>
 
@@ -376,14 +376,14 @@ const ApplyRequestModal = ({
               type='button'
               className='btn-secondary flex-1'
             >
-              Cancel
+              Hủy
             </button>
             <button
               type='submit'
               className='btn-primary flex flex-1 items-center justify-center gap-2'
             >
               <Send className='h-4 w-4' />
-              Submit
+              Gửi yêu cầu
             </button>
           </div>
         </form>

@@ -6,6 +6,10 @@ import { useAuth } from '../context/AuthContext'
 import ApplyRequestModal from '../components/leave/ApplyRequestModal'
 import RequestHistory from '../components/leave/RequestHistory'
 import { useAttendancePreview } from '../context/AttendancePreviewContext'
+import { getStatusLabel, getUserFacingApiError } from '../utils/uiText'
+
+const getApiErrorMessage = (error, fallback) =>
+  getUserFacingApiError(error, fallback)
 
 const Request = () => {
   const { role } = useOutletContext()
@@ -53,9 +57,7 @@ const Request = () => {
     } catch (error) {
       if (requestSequence !== correctionLoadSequence.current) return null
       setCorrectionError(
-        error?.response?.data?.message ||
-        error.message ||
-        'Unable to load correction requests.',
+        getApiErrorMessage(error, 'Không thể tải yêu cầu điều chỉnh chấm công.'),
       )
       return false
     } finally {
@@ -83,9 +85,7 @@ const Request = () => {
       return true
     } catch (error) {
       setLeaveError(
-        error?.response?.data?.message ||
-        error.message ||
-        'Unable to load leave requests.',
+        getApiErrorMessage(error, 'Không thể tải yêu cầu nghỉ phép.'),
       )
       return false
     } finally {
@@ -111,9 +111,7 @@ const Request = () => {
       return true
     } catch (error) {
       setOvertimeError(
-        error?.response?.data?.message ||
-        error.message ||
-        'Unable to load overtime requests.',
+        getApiErrorMessage(error, 'Không thể tải yêu cầu làm thêm giờ.'),
       )
       return false
     } finally {
@@ -142,9 +140,7 @@ const Request = () => {
         requestSequence !== correctionAuditLoadSequence.current
       ) return null
       setCorrectionAuditError(
-        error?.response?.data?.message ||
-        error.message ||
-        'Unable to load correction audit history.',
+        getApiErrorMessage(error, 'Không thể tải lịch sử kiểm tra điều chỉnh chấm công.'),
       )
       return false
     }
@@ -183,9 +179,7 @@ const Request = () => {
         } catch (error) {
           if (active) {
             setCorrectionError(
-              error?.response?.data?.message ||
-              error.message ||
-              'Unable to load your attendance records.',
+              getApiErrorMessage(error, 'Không thể tải bản ghi chấm công của bạn.'),
             )
           }
         }
@@ -241,9 +235,7 @@ const Request = () => {
         return {
           ok: false,
           message:
-            error?.response?.data?.message ||
-            error.message ||
-            'Unable to submit the leave request.',
+            getApiErrorMessage(error, 'Không thể gửi yêu cầu nghỉ phép.'),
         }
       }
       const createdRequest = response?.data?.data
@@ -259,7 +251,7 @@ const Request = () => {
       }
       if (!(await loadLeaveRequests(correctionStatus))) {
         setLeaveError(
-          'Leave request was submitted successfully, but request history could not be refreshed.',
+          'Đã gửi yêu cầu nghỉ phép nhưng không thể tải lại lịch sử yêu cầu.',
         )
       }
       return { ok: true }
@@ -277,9 +269,7 @@ const Request = () => {
         return {
           ok: false,
           message:
-            error?.response?.data?.message ||
-            error.message ||
-            'Unable to submit the overtime request.',
+            getApiErrorMessage(error, 'Không thể gửi yêu cầu làm thêm giờ.'),
         }
       }
       const createdRequest = response?.data?.data
@@ -295,14 +285,14 @@ const Request = () => {
       }
       if (!(await loadOvertimeRequests(correctionStatus))) {
         setOvertimeError(
-          'Overtime request was submitted successfully, but request history could not be refreshed.',
+          'Đã gửi yêu cầu làm thêm giờ nhưng không thể tải lại lịch sử yêu cầu.',
         )
       }
       return { ok: true }
     }
 
     if (requestData.request_type !== 'ATTENDANCE_CORRECTION') {
-      return { ok: false, message: 'This request type cannot be submitted.' }
+      return { ok: false, message: 'Không thể gửi loại yêu cầu này.' }
     }
     const body = {
       attendance_id: Number(attendanceId),
@@ -316,7 +306,7 @@ const Request = () => {
     }
 
     if (!body.check_in && !body.check_out) {
-      return { ok: false, message: 'At least one proposed timestamp is required.' }
+      return { ok: false, message: 'Vui lòng cung cấp ít nhất một thời điểm đề xuất.' }
     }
     let response
     try {
@@ -325,9 +315,7 @@ const Request = () => {
       return {
         ok: false,
         message:
-          error?.response?.data?.message ||
-          error.message ||
-          'Unable to submit the correction request.',
+          getApiErrorMessage(error, 'Không thể gửi yêu cầu điều chỉnh chấm công.'),
       }
     }
     if (!componentMounted.current) return { ok: true }
@@ -346,7 +334,7 @@ const Request = () => {
     if ((await loadCorrections(correctionStatus)) === false) {
       setCorrectionError('')
       setCorrectionRefreshError(
-        'Correction request was submitted successfully, but request history could not be refreshed.',
+        'Đã gửi yêu cầu điều chỉnh nhưng không thể tải lại lịch sử yêu cầu.',
       )
     }
     return { ok: true }
@@ -371,9 +359,7 @@ const Request = () => {
         return {
           ok: false,
           message:
-            error?.response?.data?.message ||
-            error.message ||
-            'Unable to review the leave request.',
+            getApiErrorMessage(error, 'Không thể xử lý yêu cầu nghỉ phép.'),
         }
       }
       const reviewedRequest = response?.data?.data
@@ -397,7 +383,7 @@ const Request = () => {
       )
       if (!(await loadLeaveRequests(correctionStatus))) {
         setLeaveError(
-          `Leave request was ${status.toLowerCase()} successfully, but request history could not be refreshed. The displayed status was updated locally.`,
+          `Yêu cầu nghỉ phép ${getStatusLabel(status).toLowerCase()} thành công nhưng không thể tải lại lịch sử. Trạng thái hiển thị đã được cập nhật.`,
         )
       }
       return { ok: true }
@@ -416,9 +402,7 @@ const Request = () => {
         return {
           ok: false,
           message:
-            error?.response?.data?.message ||
-            error.message ||
-            'Unable to review the overtime request.',
+            getApiErrorMessage(error, 'Không thể xử lý yêu cầu làm thêm giờ.'),
         }
       }
       const reviewedRequest = response?.data?.data
@@ -444,13 +428,13 @@ const Request = () => {
       )
       if (!(await loadOvertimeRequests(correctionStatus))) {
         setOvertimeError(
-          `Overtime request was ${status.toLowerCase()} successfully, but request history could not be refreshed. The displayed status was updated locally.`,
+          `Yêu cầu làm thêm giờ ${getStatusLabel(status).toLowerCase()} thành công nhưng không thể tải lại lịch sử. Trạng thái hiển thị đã được cập nhật.`,
         )
       }
       return { ok: true }
     }
     if (requestType !== 'ATTENDANCE_CORRECTION') {
-      return { ok: false, message: 'This request type cannot be reviewed.' }
+      return { ok: false, message: 'Không thể xử lý loại yêu cầu này.' }
     }
 
     const endpoint =
@@ -465,9 +449,7 @@ const Request = () => {
       return {
         ok: false,
         message:
-          error?.response?.data?.message ||
-          error.message ||
-          'Unable to review the correction request.',
+          getApiErrorMessage(error, 'Không thể xử lý yêu cầu điều chỉnh chấm công.'),
       }
     }
     if (!componentMounted.current) return { ok: true }
@@ -491,7 +473,7 @@ const Request = () => {
     if ((await loadCorrections(correctionStatus)) === false) {
       setCorrectionError('')
       setCorrectionRefreshError(
-        `Correction request was ${status.toLowerCase()} successfully, but request history could not be refreshed. The displayed status was updated locally.`,
+        `Yêu cầu điều chỉnh chấm công ${getStatusLabel(status).toLowerCase()} thành công nhưng không thể tải lại lịch sử. Trạng thái hiển thị đã được cập nhật.`,
       )
     }
     if (!componentMounted.current) return { ok: true }
@@ -500,7 +482,7 @@ const Request = () => {
       componentMounted.current
     ) {
       setCorrectionAuditError(
-        'Correction review succeeded, but audit history could not be refreshed.',
+        'Đã xử lý yêu cầu điều chỉnh nhưng không thể tải lại lịch sử kiểm tra.',
       )
     }
     return { ok: true }
@@ -517,7 +499,7 @@ const Request = () => {
   if (role !== 'MANAGER' && role !== 'EMPLOYEE') {
     return (
       <p className='py-12 text-center text-text-secondary'>
-        Requests are unavailable for this role.
+        Yêu cầu không khả dụng cho vai trò này.
       </p>
     )
   }
@@ -525,11 +507,11 @@ const Request = () => {
   return (
     <div className='animate-fade-in space-y-6'>
       <header className='page-header'>
-        <h1 className='page-title'>{isManager ? 'Requests' : 'My Requests'}</h1>
+        <h1 className='page-title'>{isManager ? 'Yêu cầu' : 'Yêu cầu của tôi'}</h1>
         <p className='page-subtitle'>
           {isManager
-            ? 'Review employee requests.'
-            : 'Submit and view your requests.'}
+            ? 'Xem xét yêu cầu của nhân viên.'
+            : 'Gửi và theo dõi các yêu cầu của bạn.'}
         </p>
       </header>
 
@@ -548,8 +530,8 @@ const Request = () => {
           loadingOvertimeRequests) && (
           <p className='rounded-lg border border-gold/30 bg-gold-light/40 px-4 py-3 text-sm text-text-secondary'>
             {loadingLeaveRequests
-              ? 'Loading request history...'
-              : 'Loading correction requests...'}
+              ? 'Đang tải lịch sử yêu cầu...'
+              : 'Đang tải yêu cầu điều chỉnh chấm công...'}
           </p>
         )}
 
@@ -560,7 +542,7 @@ const Request = () => {
             className='btn-primary inline-flex items-center gap-2'
           >
             <PlusIcon className='size-4' />
-            Submit a request
+            Tạo yêu cầu
           </button>
         </div>
       )}

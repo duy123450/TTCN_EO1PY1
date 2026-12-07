@@ -98,13 +98,19 @@ export const AuthProvider = ({ children }) => {
     }
 
     if (expectedRole && nextUser.role !== expectedRole) {
-      const mismatchMessage = `This ${expectedRole.toLowerCase()} portal requires a ${expectedRole.toLowerCase()} account.`
+      const roleNames = {
+        ADMIN: 'quản trị viên',
+        MANAGER: 'quản lý',
+        EMPLOYEE: 'nhân viên',
+      }
+      const roleName = roleNames[expectedRole] ?? 'tài khoản phù hợp'
+      const mismatchMessage = `Cổng ${roleName} chỉ dành cho tài khoản ${roleName}.`
       clearAuthState()
 
       try {
         await api.post('/auth/logout')
       } catch {
-        throw new Error(`${mismatchMessage} The session could not be cleared. Please try again.`)
+        throw new Error(`${mismatchMessage} Không thể kết thúc phiên đăng nhập. Vui lòng thử lại.`)
       }
 
       throw new Error(mismatchMessage)

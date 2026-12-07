@@ -15,6 +15,11 @@ import {
   dummyShiftData,
   dummyShiftSwitchData,
 } from '../assets/mockup-data'
+import {
+  getEmployeeTypeLabel,
+  getRequestTypeLabel,
+  getStatusLabel,
+} from '../utils/uiText'
 
 const getDateOnly = (value) =>
   typeof value === 'string' ? value.slice(0, 10) : ''
@@ -29,7 +34,7 @@ const getToday = () => {
 const formatDate = (value) => {
   const dateOnly = getDateOnly(value)
   if (!dateOnly) return '—'
-  return new Date(`${dateOnly}T12:00:00`).toLocaleDateString('en-US', {
+  return new Date(`${dateOnly}T12:00:00`).toLocaleDateString('vi-VN', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -43,7 +48,7 @@ const formatTime = (value) => {
 
 const formatMinutes = (minutes) => {
   if (typeof minutes !== 'number') return '—'
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  return `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`
 }
 
 const formatCurrency = (amount) => {
@@ -118,7 +123,7 @@ const ManagerDashboard = () => {
   )
   const todayAttendanceStatuses = todayAttendance.reduce(
     (statuses, record) => {
-      const status = record.attendance_status ?? 'Status unavailable'
+      const status = record.attendance_status ?? 'UNKNOWN'
       statuses.set(status, (statuses.get(status) ?? 0) + 1)
       return statuses
     },
@@ -150,27 +155,27 @@ const ManagerDashboard = () => {
 
   const metrics = [
     {
-      label: 'Total employees',
+      label: 'Tổng số nhân viên',
       value: dummyEmployeeData.length,
-      detail: 'Employee records',
+      detail: 'Hồ sơ nhân viên',
       icon: UsersIcon,
     },
     {
-      label: "Today's scheduled shifts",
+      label: 'Ca làm được xếp hôm nay',
       value: todayShifts.length,
-      detail: 'Scheduled for today',
+      detail: 'Được xếp lịch hôm nay',
       icon: CalendarDaysIcon,
     },
     {
-      label: "Today's attendance",
+      label: 'Lượt chấm công hôm nay',
       value: todayAttendance.length,
-      detail: 'Attendance records',
+      detail: 'Bản ghi chấm công',
       icon: CalendarCheckIcon,
     },
     {
-      label: 'Pending requests',
+      label: 'Yêu cầu đang chờ',
       value: pendingCount,
-      detail: 'In selected period',
+      detail: 'Trong khoảng thời gian đã chọn',
       icon: FileTextIcon,
     },
   ]
@@ -179,16 +184,16 @@ const ManagerDashboard = () => {
     <div className='animate-fade-in space-y-8'>
       <header className='page-header flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between'>
         <div>
-          <h1 className='page-title'>Manager Dashboard</h1>
+          <h1 className='page-title'>Bảng điều khiển Quản lý</h1>
           <p className='page-subtitle'>
-            Store operations overview for the selected period.
+            Tổng quan hoạt động cửa hàng trong khoảng thời gian đã chọn.
           </p>
         </div>
         <div className='grid w-full grid-cols-2 gap-3 sm:w-auto'>
           <label className='text-xs font-medium text-text-secondary'>
-            From
+            Từ ngày
             <input
-              aria-label='Report start date'
+              aria-label='Ngày bắt đầu báo cáo'
               type='date'
               value={fromDate}
               max={toDate}
@@ -197,9 +202,9 @@ const ManagerDashboard = () => {
             />
           </label>
           <label className='text-xs font-medium text-text-secondary'>
-            To
+            Đến ngày
             <input
-              aria-label='Report end date'
+              aria-label='Ngày kết thúc báo cáo'
               type='date'
               value={toDate}
               min={fromDate}
@@ -211,7 +216,7 @@ const ManagerDashboard = () => {
       </header>
 
       <section
-        aria-label='Operations summary'
+        aria-label='Tóm tắt hoạt động'
         className='grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4'
       >
         {metrics.map((metric) => (
@@ -237,9 +242,9 @@ const ManagerDashboard = () => {
 
       <section className='card p-5 sm:p-6'>
         <div className='mb-4'>
-          <h2 className='font-semibold text-text-primary'>Team overview</h2>
+          <h2 className='font-semibold text-text-primary'>Tổng quan đội ngũ</h2>
           <p className='mt-1 text-sm text-text-secondary'>
-            Employee information available in the current records.
+            Thông tin nhân viên trong các hồ sơ hiện có.
           </p>
         </div>
         {dummyEmployeeData.length > 0 ? (
@@ -247,10 +252,10 @@ const ManagerDashboard = () => {
             <table className='table-modern min-w-[560px]'>
               <thead>
                 <tr>
-                  <th>Employee</th>
-                  <th>Employee type</th>
-                  <th>Start date</th>
-                  <th>Employment status</th>
+                  <th>Nhân viên</th>
+                  <th>Loại nhân viên</th>
+                  <th>Ngày bắt đầu</th>
+                  <th>Trạng thái làm việc</th>
                 </tr>
               </thead>
               <tbody>
@@ -260,14 +265,14 @@ const ManagerDashboard = () => {
                       {employee.full_name}
                     </td>
                     <td className='text-text-secondary'>
-                      {employee.employee_type?.replaceAll('_', ' ') ?? '—'}
+                      {getEmployeeTypeLabel(employee.employee_type)}
                     </td>
                     <td className='text-text-secondary'>
                       {formatDate(employee.start_date)}
                     </td>
                     <td>
                       <span className='rounded-full bg-background px-2.5 py-1 text-xs text-text-secondary'>
-                        {employee.employment_status ?? 'Status unavailable'}
+                        {getStatusLabel(employee.employment_status)}
                       </span>
                     </td>
                   </tr>
@@ -277,7 +282,7 @@ const ManagerDashboard = () => {
           </div>
         ) : (
           <p className='rounded-lg bg-background px-4 py-8 text-center text-sm text-text-secondary'>
-            No employee records available.
+            Chưa có hồ sơ nhân viên.
           </p>
         )}
       </section>
@@ -285,9 +290,9 @@ const ManagerDashboard = () => {
       <div className='grid grid-cols-1 gap-5 xl:grid-cols-2'>
         <section className='card overflow-hidden'>
           <div className='border-b border-border px-5 py-4 sm:px-6'>
-            <h2 className='font-semibold text-text-primary'>Work schedule</h2>
+            <h2 className='font-semibold text-text-primary'>Lịch làm việc</h2>
             <p className='mt-1 text-sm text-text-secondary'>
-              Shifts from {formatDate(fromDate)} to {formatDate(toDate)}.
+              Ca làm từ {formatDate(fromDate)} đến {formatDate(toDate)}.
             </p>
           </div>
           {hasRange && rangeShifts.length > 0 ? (
@@ -295,10 +300,10 @@ const ManagerDashboard = () => {
               <table className='table-modern min-w-[480px]'>
                 <thead>
                   <tr>
-                    <th>Employee</th>
-                    <th>Date</th>
-                    <th>Shift</th>
-                    <th>Status</th>
+                    <th>Nhân viên</th>
+                    <th>Ngày</th>
+                    <th>Ca làm</th>
+                    <th>Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -306,7 +311,7 @@ const ManagerDashboard = () => {
                     <tr key={shift.shift_id}>
                       <td className='font-medium text-text-primary'>
                         {employeeById.get(shift.employee_id)?.full_name ??
-                          'Employee unavailable'}
+                          'Không tìm thấy nhân viên'}
                       </td>
                       <td className='text-text-secondary'>
                         {formatDate(shift.work_date)}
@@ -318,7 +323,7 @@ const ManagerDashboard = () => {
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs ${getStatusClass(shift.shift_status)}`}
                         >
-                          {shift.shift_status ?? 'Status unavailable'}
+                          {getStatusLabel(shift.shift_status)}
                         </span>
                       </td>
                     </tr>
@@ -329,8 +334,8 @@ const ManagerDashboard = () => {
           ) : (
             <p className='px-5 py-8 text-center text-sm text-text-secondary sm:px-6'>
               {hasRange
-                ? 'No scheduled shifts in this period.'
-                : 'Select a valid date range to view shifts.'}
+                ? 'Không có ca làm nào trong khoảng thời gian này.'
+                : 'Chọn khoảng ngày hợp lệ để xem ca làm.'}
             </p>
           )}
         </section>
@@ -338,15 +343,15 @@ const ManagerDashboard = () => {
         <section className='card overflow-hidden'>
           <div className='border-b border-border px-5 py-4 sm:px-6'>
             <h2 className='font-semibold text-text-primary'>
-              Attendance overview
+              Tổng quan chấm công
             </h2>
             <p className='mt-1 text-sm text-text-secondary'>
-              Today: {todayAttendance.length === 0
-                ? 'No attendance records.'
+              Hôm nay: {todayAttendance.length === 0
+                ? 'Chưa có bản ghi chấm công.'
                 : [...todayAttendanceStatuses]
-                    .map(([status, count]) => `${status}: ${count}`)
+                    .map(([status, count]) => `${getStatusLabel(status)}: ${count}`)
                     .join(' · ')}
-              {' '}Records below cover the selected period.
+              {' '}Dữ liệu bên dưới thuộc khoảng thời gian đã chọn.
             </p>
           </div>
           {hasRange && rangeAttendance.length > 0 ? (
@@ -354,11 +359,11 @@ const ManagerDashboard = () => {
               <table className='table-modern min-w-[520px]'>
                 <thead>
                   <tr>
-                    <th>Employee</th>
-                    <th>Check in</th>
-                    <th>Check out</th>
-                    <th>Working time</th>
-                    <th>Status</th>
+                    <th>Nhân viên</th>
+                    <th>Giờ vào</th>
+                    <th>Giờ ra</th>
+                    <th>Thời gian làm việc</th>
+                    <th>Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -366,7 +371,7 @@ const ManagerDashboard = () => {
                     <tr key={record.attendance_id}>
                       <td className='font-medium text-text-primary'>
                         {employeeById.get(record.employee_id)?.full_name ??
-                          'Employee unavailable'}
+                          'Không tìm thấy nhân viên'}
                       </td>
                       <td className='whitespace-nowrap text-text-secondary'>
                         {formatTime(record.check_in)}
@@ -381,7 +386,7 @@ const ManagerDashboard = () => {
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs ${getStatusClass(record.attendance_status)}`}
                         >
-                          {record.attendance_status ?? 'Status unavailable'}
+                          {getStatusLabel(record.attendance_status)}
                         </span>
                       </td>
                     </tr>
@@ -392,8 +397,8 @@ const ManagerDashboard = () => {
           ) : (
             <p className='px-5 py-8 text-center text-sm text-text-secondary sm:px-6'>
               {hasRange
-                ? 'No attendance records in this period.'
-                : 'Select a valid date range to view attendance.'}
+                ? 'Không có bản ghi chấm công trong khoảng thời gian này.'
+                : 'Chọn khoảng ngày hợp lệ để xem chấm công.'}
             </p>
           )}
         </section>
@@ -401,9 +406,9 @@ const ManagerDashboard = () => {
 
       <section className='card p-5 sm:p-6'>
         <div className='mb-4'>
-          <h2 className='font-semibold text-text-primary'>Pending requests</h2>
+          <h2 className='font-semibold text-text-primary'>Yêu cầu đang chờ</h2>
           <p className='mt-1 text-sm text-text-secondary'>
-            Employee requests and shift switches in the selected period.
+            Yêu cầu của nhân viên và đổi ca trong khoảng thời gian đã chọn.
           </p>
         </div>
         {hasRange && (pendingRequests.length > 0 || pendingShiftSwitches.length > 0) ? (
@@ -417,21 +422,21 @@ const ManagerDashboard = () => {
                   <div>
                     <p className='text-sm font-semibold text-text-primary'>
                       {employeeById.get(request.employee_id)?.full_name ??
-                        'Employee unavailable'}
+                        'Không tìm thấy nhân viên'}
                     </p>
                     <p className='mt-1 text-xs font-medium text-text-secondary'>
-                      {request.request_type.replaceAll('_', ' ')}
+                      {getRequestTypeLabel(request.request_type)}
                     </p>
                   </div>
                   <span className='rounded-full bg-gold-light px-2.5 py-1 text-xs font-medium text-brand-dark'>
-                    {request.status}
+                    {getStatusLabel(request.status)}
                   </span>
                 </div>
                 <p className='mt-3 text-sm text-text-secondary'>
-                  {request.reason || 'No reason provided.'}
+                  {request.reason || 'Không có lý do.'}
                 </p>
                 <p className='mt-2 text-xs text-text-secondary'>
-                  Submitted {formatDate(request.created_at)}
+                  Gửi ngày {formatDate(request.created_at)}
                 </p>
               </article>
             ))}
@@ -442,17 +447,17 @@ const ManagerDashboard = () => {
               >
                 <div className='flex flex-wrap items-start justify-between gap-2'>
                   <p className='text-sm font-semibold text-text-primary'>
-                    Shift switch
+                    Yêu cầu đổi ca
                   </p>
                   <span className='rounded-full bg-gold-light px-2.5 py-1 text-xs font-medium text-brand-dark'>
-                    {request.status}
+                    {getStatusLabel(request.status)}
                   </span>
                 </div>
                 <p className='mt-3 text-sm text-text-secondary'>
-                  {request.reason || 'No reason provided.'}
+                  {request.reason || 'Không có lý do.'}
                 </p>
                 <p className='mt-2 text-xs text-text-secondary'>
-                  Submitted {formatDate(request.created_at)}
+                  Gửi ngày {formatDate(request.created_at)}
                 </p>
               </article>
             ))}
@@ -460,15 +465,13 @@ const ManagerDashboard = () => {
         ) : (
           <p className='rounded-lg bg-background px-4 py-8 text-center text-sm text-text-secondary'>
             {hasRange
-              ? 'No pending requests in this period.'
-              : 'Select a valid date range to view requests.'}
+              ? 'Không có yêu cầu đang chờ trong khoảng thời gian này.'
+              : 'Chọn khoảng ngày hợp lệ để xem yêu cầu.'}
           </p>
         )}
         {hasRange && unclassifiedShiftSwitches.length > 0 && (
           <p className='mt-3 text-xs text-text-secondary'>
-            {unclassifiedShiftSwitches.length} shift-switch record
-            {unclassifiedShiftSwitches.length === 1 ? '' : 's'} omitted because
-            status is unavailable.
+            Đã ẩn {unclassifiedShiftSwitches.length} yêu cầu đổi ca vì chưa có trạng thái.
           </p>
         )}
       </section>
@@ -476,10 +479,10 @@ const ManagerDashboard = () => {
       <section>
         <div className='mb-4'>
           <h2 className='font-semibold text-text-primary'>
-            Working hours &amp; overtime
+            Giờ làm việc &amp; làm thêm giờ
           </h2>
           <p className='mt-1 text-sm text-text-secondary'>
-            Recorded attendance time and overtime from payroll periods.
+            Thời gian chấm công và làm thêm được ghi nhận trong các kỳ lương.
           </p>
         </div>
         <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
@@ -487,7 +490,7 @@ const ManagerDashboard = () => {
             <Clock3Icon className='size-11 shrink-0 rounded-xl bg-gold-light p-3 text-brand' />
             <div>
               <p className='text-sm font-medium text-text-secondary'>
-                Recorded working time
+                Thời gian làm việc đã ghi nhận
               </p>
               <p className='mt-1 text-xl font-semibold text-text-primary'>
                 {hasRange && recordedWorkingMinutes.length > 0
@@ -495,7 +498,7 @@ const ManagerDashboard = () => {
                   : '—'}
               </p>
               <p className='mt-1 text-xs text-text-secondary'>
-                From attendance records in the selected period
+                Từ bản ghi chấm công trong khoảng thời gian đã chọn
               </p>
             </div>
           </article>
@@ -503,7 +506,7 @@ const ManagerDashboard = () => {
             <CalendarCheckIcon className='size-11 shrink-0 rounded-xl bg-gold-light p-3 text-brand' />
             <div>
               <p className='text-sm font-medium text-text-secondary'>
-                Recorded overtime
+                Thời gian làm thêm đã ghi nhận
               </p>
               <p className='mt-1 text-xl font-semibold text-text-primary'>
                 {hasRange && recordedOvertimeMinutes.length > 0
@@ -511,7 +514,7 @@ const ManagerDashboard = () => {
                   : '—'}
               </p>
               <p className='mt-1 text-xs text-text-secondary'>
-                From complete payroll periods in the selected range
+                Từ các kỳ lương đầy đủ trong khoảng thời gian đã chọn
               </p>
             </div>
           </article>
@@ -524,10 +527,10 @@ const ManagerDashboard = () => {
             <DollarSignIcon className='size-9 rounded-lg bg-gold-light p-2 text-brand' />
             <div>
               <h2 className='font-semibold text-text-primary'>
-                Payroll overview
+                Tổng quan tiền lương
               </h2>
               <p className='mt-1 text-sm text-text-secondary'>
-                Payroll periods fully contained in the selected range.
+                Các kỳ lương nằm trọn trong khoảng thời gian đã chọn.
               </p>
             </div>
           </div>
@@ -537,14 +540,14 @@ const ManagerDashboard = () => {
             <table className='table-modern min-w-[900px]'>
               <thead>
                 <tr>
-                  <th>Employee</th>
-                  <th>Period</th>
-                  <th>Working time</th>
-                  <th>Overtime</th>
-                  <th>Gross salary</th>
-                  <th>Deductions</th>
-                  <th>Net salary</th>
-                  <th>Payment status</th>
+                  <th>Nhân viên</th>
+                  <th>Kỳ lương</th>
+                  <th>Thời gian làm việc</th>
+                  <th>Làm thêm giờ</th>
+                  <th>Lương trước khấu trừ</th>
+                  <th>Khoản khấu trừ</th>
+                  <th>Lương thực nhận</th>
+                  <th>Trạng thái thanh toán</th>
                 </tr>
               </thead>
               <tbody>
@@ -552,7 +555,7 @@ const ManagerDashboard = () => {
                   <tr key={payroll.payroll_id}>
                     <td className='font-medium text-text-primary'>
                       {employeeById.get(payroll.employee_id)?.full_name ??
-                        'Employee unavailable'}
+                        'Không tìm thấy nhân viên'}
                     </td>
                     <td className='whitespace-nowrap text-text-secondary'>
                       {formatDate(payroll.period_start)} –{' '}
@@ -577,7 +580,7 @@ const ManagerDashboard = () => {
                       <span
                         className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs ${getStatusClass(payroll.payment_status)}`}
                       >
-                        {payroll.payment_status ?? 'Status unavailable'}
+                        {getStatusLabel(payroll.payment_status)}
                       </span>
                     </td>
                   </tr>
@@ -588,8 +591,8 @@ const ManagerDashboard = () => {
         ) : (
           <p className='px-5 py-8 text-center text-sm text-text-secondary sm:px-6'>
             {hasRange
-              ? 'No complete payroll periods in this range.'
-              : 'Select a valid date range to view payroll.'}
+              ? 'Không có kỳ lương đầy đủ trong khoảng thời gian này.'
+              : 'Chọn khoảng ngày hợp lệ để xem tiền lương.'}
           </p>
         )}
       </section>

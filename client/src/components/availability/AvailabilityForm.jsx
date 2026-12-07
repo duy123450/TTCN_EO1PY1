@@ -161,19 +161,18 @@ const AvailabilityForm = ({
     >
       <div>
         <h2 className='font-semibold text-text-primary'>
-          My availability
+          Thời gian có thể làm của tôi
         </h2>
         <p className='mt-1 text-sm text-text-secondary'>
-          Add one or more time intervals for each available day, or mark the day
-          off. Leave a day unchanged if you have not submitted availability for
-          it.
+          Thêm một hoặc nhiều khung giờ cho mỗi ngày có thể làm, hoặc đánh dấu
+          ngày nghỉ. Để nguyên nếu bạn chưa đăng ký thời gian có thể làm cho ngày đó.
         </p>
       </div>
 
       {locked && (
         <p role='status' className='rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800'>
-          Availability is locked because the manager has published this week’s
-          schedule. This week is read-only.
+          Thời gian có thể làm đã bị khóa vì quản lý đã công bố lịch tuần này.
+          Bạn không thể chỉnh sửa trong tuần này.
         </p>
       )}
 
@@ -200,7 +199,7 @@ const AvailabilityForm = ({
                       validationErrors[`days.${dayIndex}.isOff`],
                     )}
                   />
-                  Mark day off
+                  Đánh dấu ngày nghỉ
                 </label>
                 {renderFieldError(`days.${dayIndex}.isOff`)}
               </div>
@@ -208,7 +207,7 @@ const AvailabilityForm = ({
 
             {day.isOff ? (
               <p className='mt-3 rounded-md bg-slate-50 px-3 py-2 text-sm text-text-secondary'>
-                Not available this day.
+                Không thể làm vào ngày này.
               </p>
             ) : (
               <div className='mt-3 space-y-3'>
@@ -219,7 +218,7 @@ const AvailabilityForm = ({
                   >
                     <div className='flex-1'>
                       <label className='text-xs font-medium text-text-secondary'>
-                        Interval {intervalIndex + 1} start
+                        Khung giờ {intervalIndex + 1} - Bắt đầu
                         <input
                           type='time'
                           value={interval.start_time}
@@ -246,7 +245,7 @@ const AvailabilityForm = ({
                     </div>
                     <div className='flex-1'>
                       <label className='text-xs font-medium text-text-secondary'>
-                        End
+                        Kết thúc
                         <input
                           type='time'
                           value={interval.end_time}
@@ -275,11 +274,11 @@ const AvailabilityForm = ({
                       type='button'
                       onClick={() => removeInterval(dayIndex, interval.key)}
                       disabled={locked || saving}
-                      aria-label={`Remove ${dayName} interval ${intervalIndex + 1}`}
+                      aria-label={`Xóa khung giờ ${intervalIndex + 1} vào ${dayName}`}
                       className='inline-flex items-center justify-center gap-1 rounded-md border border-border px-3 py-2 text-sm text-text-secondary hover:bg-slate-50'
                     >
                       <Trash2Icon className='size-4' />
-                      Remove
+                      Xóa
                     </button>
                   </div>
                 ))}
@@ -290,7 +289,7 @@ const AvailabilityForm = ({
                   className='inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline'
                 >
                   <PlusIcon className='size-4' />
-                  Add interval
+                  Thêm khung giờ
                 </button>
               </div>
             )}
@@ -305,7 +304,7 @@ const AvailabilityForm = ({
       )}
       {saved && (
         <p role='status' className='rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700'>
-          Availability saved for the selected week.
+          Đã lưu thời gian có thể làm cho tuần đã chọn.
         </p>
       )}
       <div className='flex justify-end'>
@@ -314,7 +313,7 @@ const AvailabilityForm = ({
           disabled={locked || saving}
           className='btn-primary'
         >
-          {saving ? 'Saving…' : 'Save availability'}
+          {saving ? 'Đang lưu…' : 'Lưu thời gian có thể làm'}
         </button>
       </div>
     </form>

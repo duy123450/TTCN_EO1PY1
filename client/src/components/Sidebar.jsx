@@ -8,6 +8,7 @@ import {
   CalendarIcon,
   ClipboardListIcon,
   ChevronRightIcon,
+  Clock3Icon,
   DollarSignIcon,
   FileTextIcon,
   LayoutGridIcon,
@@ -19,6 +20,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { getRoleLabel } from '../utils/uiText'
 
 const Sidebar = ({ role = 'EMPLOYEE' }) => {
   const { pathname } = useLocation()
@@ -31,31 +33,36 @@ const Sidebar = ({ role = 'EMPLOYEE' }) => {
   }, [pathname])
 
   const managerNavItems = [
-    { name: 'Dashboard', href: '/dashboard', icon: LayoutGridIcon },
-    { name: 'Employees', href: '/employees', icon: UsersIcon },
-    { name: 'Availability', href: '/availability', icon: CalendarDaysIcon },
-    { name: 'Work Schedule', href: '/work-schedule', icon: CalendarIcon },
-    { name: 'Attendance', href: '/attendance', icon: CalendarCheckIcon },
-    { name: 'Requests', href: '/request', icon: ClipboardListIcon },
-    { name: 'Payroll', href: '/payroll', icon: DollarSignIcon },
-    { name: 'Reports', href: '/reports', icon: BarChart3Icon },
+    { name: 'Bảng điều khiển', href: '/dashboard', icon: LayoutGridIcon },
+    { name: 'Nhân viên', href: '/employees', icon: UsersIcon },
+    { name: 'Thời gian có thể làm', href: '/availability', icon: CalendarDaysIcon },
+    { name: 'Lịch làm việc', href: '/work-schedule', icon: CalendarIcon },
+    { name: 'Chấm công', href: '/attendance', icon: CalendarCheckIcon },
+    { name: 'Tổng hợp giờ công', href: '/attendance-hours', icon: Clock3Icon },
+    { name: 'Yêu cầu', href: '/request', icon: ClipboardListIcon },
+    { name: 'Tiền lương', href: '/payroll', icon: DollarSignIcon },
+    { name: 'Báo cáo', href: '/reports', icon: BarChart3Icon },
   ]
   const employeeNavItems = [
-    { name: 'My Schedule', href: '/my-schedule', icon: CalendarIcon },
-    { name: 'My Availability', href: '/my-availability', icon: CalendarDaysIcon },
-    { name: 'Attendance', href: '/attendance', icon: CalendarCheckIcon },
-    { name: 'My Requests', href: '/request', icon: FileTextIcon },
-    { name: 'My Payroll', href: '/payroll', icon: DollarSignIcon },
-    { name: 'My Profile', href: '/profile', icon: UserRoundIcon },
+    { name: 'Lịch làm việc của tôi', href: '/my-schedule', icon: CalendarIcon },
+    { name: 'Thời gian có thể làm', href: '/my-availability', icon: CalendarDaysIcon },
+    { name: 'Chấm công', href: '/attendance', icon: CalendarCheckIcon },
+    { name: 'Yêu cầu của tôi', href: '/request', icon: FileTextIcon },
+    { name: 'Tiền lương của tôi', href: '/payroll', icon: DollarSignIcon },
+    { name: 'Hồ sơ của tôi', href: '/profile', icon: UserRoundIcon },
+  ]
+  const adminNavItems = [
+    { name: 'Quản trị hệ thống', href: '/admin-dashboard', icon: LayoutGridIcon },
   ]
   const navItems =
-    role === 'MANAGER'
-      ? managerNavItems
-      : role === 'EMPLOYEE'
-        ? employeeNavItems
-        : []
-  const roleLabel =
-    role === 'MANAGER' ? 'Store Manager' : role === 'EMPLOYEE' ? 'Employee' : ''
+    role === 'ADMIN'
+      ? adminNavItems
+      : role === 'MANAGER'
+        ? managerNavItems
+        : role === 'EMPLOYEE'
+          ? employeeNavItems
+          : []
+  const roleLabel = getRoleLabel(role)
 
   const handleLogout = async () => {
     await logout()
@@ -73,13 +80,14 @@ const Sidebar = ({ role = 'EMPLOYEE' }) => {
                 Crane Tea
               </p>
               <p className='text-[11px] text-white/60 font-medium'>
-                Management System
+                Hệ thống Quản lý Nhân sự
               </p>
             </div>
           </div>
           {/* Close button on mobile */}
           <button
             onClick={() => setMobileOpen(false)}
+            aria-label='Đóng điều hướng'
             className='lg:hidden text-white/60 hover:text-white p-1'
           >
             <XIcon size={20} />
@@ -111,7 +119,7 @@ const Sidebar = ({ role = 'EMPLOYEE' }) => {
       {/* Section label */}
       <div className='px-5 pt-5 pb-2'>
         <p className='text-[10px] font-semibold uppercase tracking-[0.12em] text-white/50'>
-          Navigation
+          Điều hướng
         </p>
       </div>
 
@@ -147,7 +155,7 @@ const Sidebar = ({ role = 'EMPLOYEE' }) => {
           className='flex items-center gap-3 w-full px-3 py-2.5 rounded-md text-[13px] font-medium text-white/60 hover:text-gold-light hover:bg-white/5 transition-all duration-150'
         >
           <LogOutIcon className='w-[17px] h-[17px]' />
-          <span>Log out</span>
+          <span>Đăng xuất</span>
         </button>
       </div>
     </>
@@ -158,6 +166,7 @@ const Sidebar = ({ role = 'EMPLOYEE' }) => {
       {/* Mobile hamburger button */}
       <button
         onClick={() => setMobileOpen(true)}
+        aria-label='Mở điều hướng'
         className='lg:hidden fixed top-4 left-4 z-50 p-2 bg-brand-dark text-white rounded-lg shadow-lg border border-white/10'
       >
         <MenuIcon size={20} />

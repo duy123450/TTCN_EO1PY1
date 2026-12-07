@@ -24,17 +24,17 @@ const LoginLeftSide = () => {
         <div className='mb-5 flex items-center gap-3'>
           <span className='h-px w-10 bg-gold' />
           <span className='text-xs font-medium uppercase tracking-[0.22em] text-white/70'>
-            People &amp; Operations
+            Nhân sự &amp; Vận hành
           </span>
         </div>
         <h1 className='mb-6 text-4xl font-medium leading-tight tracking-tight text-white lg:text-5xl'>
           <span className='text-gold'>HR</span>
           <br />
-          Management System
+          Quản lý Nhân sự
         </h1>
         <p className='max-w-md text-lg leading-relaxed text-white/70'>
-          Manage employee information, work schedules, attendance, employee
-          requests, and payroll in one centralized system.
+          Quản lý thông tin nhân viên, lịch làm việc, chấm công, yêu cầu và
+          tiền lương trên cùng một hệ thống.
         </p>
       </div>
     </div>
