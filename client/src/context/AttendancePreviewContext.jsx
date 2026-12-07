@@ -79,7 +79,7 @@ export const AttendancePreviewProvider = ({ children }) => {
           (record.check_out == null || record.check_out === ''),
       )
     ) {
-      return { ok: false, message: 'You already have an open attendance session.' }
+      return { ok: false, message: 'Bạn đang có một phiên chấm công chưa kết thúc.' }
     }
 
     const now = new Date()
@@ -91,7 +91,7 @@ export const AttendancePreviewProvider = ({ children }) => {
     ) {
       return {
         ok: false,
-        message: 'Check-in requires your assigned shift to be published for today.',
+        message: 'Bạn chỉ có thể chấm công vào trong ca làm đã được phân công và công bố cho hôm nay.',
       }
     }
 
@@ -117,7 +117,7 @@ export const AttendancePreviewProvider = ({ children }) => {
       ...current,
       attendanceRecords: [...current.attendanceRecords, record],
     }))
-    return { ok: true, message: 'Check-in recorded using the browser clock.' }
+    return { ok: true, message: 'Đã ghi nhận chấm công vào theo đồng hồ của trình duyệt.' }
   }
 
   const checkOut = (employeeId) => {
@@ -128,7 +128,7 @@ export const AttendancePreviewProvider = ({ children }) => {
         (record.check_out == null || record.check_out === ''),
     )
     if (!openRecord) {
-      return { ok: false, message: 'There is no open attendance session to check out.' }
+      return { ok: false, message: 'Không có phiên chấm công nào đang mở để chấm công ra.' }
     }
 
     const now = new Date()
@@ -136,7 +136,7 @@ export const AttendancePreviewProvider = ({ children }) => {
     if (!checkInAt || now <= checkInAt) {
       return {
         ok: false,
-        message: 'Check-out time must be later than the recorded check-in time.',
+        message: 'Thời gian chấm công ra phải sau thời gian chấm công vào đã ghi nhận.',
       }
     }
 
@@ -156,7 +156,7 @@ export const AttendancePreviewProvider = ({ children }) => {
           : record,
       ),
     }))
-    return { ok: true, message: 'Check-out recorded using the browser clock.' }
+    return { ok: true, message: 'Đã ghi nhận chấm công ra theo đồng hồ của trình duyệt.' }
   }
 
   const submitRequest = (requestData, employeeId, attendanceId) => {
@@ -168,7 +168,7 @@ export const AttendancePreviewProvider = ({ children }) => {
     if (!startAt || !endAt || endAt <= startAt) {
       return {
         ok: false,
-        message: 'Enter valid request times, with the end later than the start.',
+        message: 'Vui lòng nhập khoảng thời gian hợp lệ, thời điểm kết thúc phải sau thời điểm bắt đầu.',
       }
     }
 
@@ -180,7 +180,7 @@ export const AttendancePreviewProvider = ({ children }) => {
           record.employee_id === employeeId,
       )
     ) {
-      return { ok: false, message: 'Select an attendance record to correct.' }
+      return { ok: false, message: 'Vui lòng chọn bản ghi chấm công cần điều chỉnh.' }
     }
 
     const requestId =
@@ -216,7 +216,7 @@ export const AttendancePreviewProvider = ({ children }) => {
       (record) => record.request_id === requestId,
     )
     if (!request || request.status !== 'PENDING') {
-      return { ok: false, message: 'This request is no longer pending.' }
+      return { ok: false, message: 'Yêu cầu này không còn ở trạng thái chờ duyệt.' }
     }
 
     const reviewedAt = getLocalDateTime(new Date())
@@ -234,7 +234,7 @@ export const AttendancePreviewProvider = ({ children }) => {
       if (!originalAttendance) {
         return {
           ok: false,
-          message: 'The linked attendance record no longer exists; no correction was applied.',
+          message: 'Bản ghi chấm công được liên kết không còn tồn tại; chưa áp dụng điều chỉnh.',
         }
       }
 
@@ -245,7 +245,7 @@ export const AttendancePreviewProvider = ({ children }) => {
       if (!checkInAt || !checkOutAt || checkOutAt <= checkInAt) {
         return {
           ok: false,
-          message: 'The requested correction times are invalid; no correction was applied.',
+          message: 'Thời gian điều chỉnh được yêu cầu không hợp lệ; chưa áp dụng điều chỉnh.',
         }
       }
 

@@ -1,3 +1,5 @@
+import { getPayrollDisplayText } from '../../utils/uiText'
+
 const PayrollWarnings = ({ warnings, employees, title }) => {
   if (!warnings || warnings.length === 0) return null
 
@@ -21,7 +23,7 @@ const PayrollWarnings = ({ warnings, employees, title }) => {
               {employeeName && (
                 <span className='font-medium'>{employeeName}: </span>
               )}
-              {warning.message}
+              {getPayrollDisplayText(warning.message)}
             </li>
           )
         })}

@@ -5,11 +5,11 @@ const formatCurrency = (amount) =>
         currency: 'VND',
         maximumFractionDigits: 0,
       }).format(amount)
-    : 'Unavailable'
+    : 'Không có dữ liệu'
 
 const getThresholdLabel = (thresholdReached) => {
-  if (thresholdReached == null) return 'Unavailable'
-  return thresholdReached ? 'Reached' : 'Not reached'
+  if (thresholdReached == null) return 'Không có dữ liệu'
+  return thresholdReached ? 'Đạt ngưỡng' : 'Chưa đạt ngưỡng'
 }
 
 const PayrollKpiOverview = ({ kpi, config }) => (
@@ -19,41 +19,41 @@ const PayrollKpiOverview = ({ kpi, config }) => (
         id='payroll-kpi-heading'
         className='text-lg font-semibold text-text-primary'
       >
-        Monthly revenue and KPI
+        Doanh thu tháng và KPI
       </h2>
       <p className='mt-1 text-sm text-text-secondary'>
-        Manager preview summary for {kpi.payrollMonth}.
+        Tổng quan bản xem trước dành cho quản lý trong tháng {kpi.payrollMonth}.
       </p>
     </div>
     <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5'>
       <KpiCard
-        label='Monthly revenue'
+        label='Doanh thu tháng'
         value={formatCurrency(kpi.monthlyRevenue)}
         note={
           kpi.revenueStatus === 'AVAILABLE'
-            ? 'Preview record available'
-            : 'Required revenue record unavailable'
+            ? 'Có dữ liệu xem trước'
+            : 'Chưa có dữ liệu doanh thu bắt buộc'
         }
       />
       <KpiCard
-        label='Revenue threshold'
+        label='Ngưỡng doanh thu'
         value={getThresholdLabel(kpi.thresholdReached)}
         note={formatCurrency(config.kpiBonus.minimumMonthlyRevenue)}
       />
-      <KpiCard label='KPI pool' value={formatCurrency(kpi.totalPool)} />
+      <KpiCard label='Quỹ KPI' value={formatCurrency(kpi.totalPool)} />
       <KpiCard
-        label='Equal share'
+        label='Mức chia đều'
         value={formatCurrency(kpi.perEmployeeShare)}
-        note='Per eligible employee'
+        note='Cho mỗi nhân viên đủ điều kiện'
       />
       <KpiCard
-        label='Eligible employees'
+        label='Nhân viên đủ điều kiện'
         value={
           kpi.eligibleEmployeeCount == null
-            ? 'Unavailable'
+            ? 'Không có dữ liệu'
             : String(kpi.eligibleEmployeeCount)
         }
-        note={`Known: ${kpi.knownEligibleEmployeeCount}`}
+        note={`Đã xác định: ${kpi.knownEligibleEmployeeCount}`}
       />
     </div>
   </section>

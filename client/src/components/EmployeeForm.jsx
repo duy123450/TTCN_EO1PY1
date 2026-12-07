@@ -6,7 +6,7 @@ import {
   employeeUpdateSchema,
 } from '../schemas/employeeSchema'
 
-const vietnamDateFormatter = new Intl.DateTimeFormat('en-US', {
+const vietnamDateFormatter = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
   year: 'numeric',
   month: '2-digit',
@@ -196,14 +196,14 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
     >
       <div className='card p-5 sm:p-6'>
         <h3 className='font-medium mb-6 pb-4 border-b border-border'>
-          Personal Information
+          Thông tin cá nhân
         </h3>
         <div className='grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm text-text-secondary'>
           {!isEditMode && (
             <>
               <div>
                 <label className='block mb-2' htmlFor='username'>
-                  Username
+                  Tên đăng nhập
                 </label>
                 <input
                   id='username'
@@ -218,7 +218,7 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
               </div>
               <div>
                 <label className='block mb-2' htmlFor='password'>
-                  Password
+                  Mật khẩu
                 </label>
                 <input
                   id='password'
@@ -235,7 +235,7 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
           )}
           <div className='sm:col-span-2'>
             <label className='block mb-2' htmlFor='full_name'>
-              Full Name
+              Họ và tên
             </label>
             <input
               id='full_name'
@@ -250,7 +250,7 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
           </div>
           <div>
             <label className='block mb-2' htmlFor='phone'>
-              Phone Number
+              Số điện thoại
             </label>
             <input
               id='phone'
@@ -266,7 +266,7 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
           </div>
           <div>
             <label className='block mb-2' htmlFor='date_of_birth'>
-              Date of Birth
+              Ngày sinh
             </label>
             <input
               id='date_of_birth'
@@ -283,12 +283,12 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
 
       <div className='card p-5 sm:p-6'>
         <h3 className='text-base font-medium text-text-primary mb-6 pb-4 border-b border-border'>
-          Employment Details
+          Thông tin công việc
         </h3>
         <div className='grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm text-text-secondary'>
           <div>
             <label className='block mb-2' htmlFor='employee_type'>
-              Employee Type
+              Loại nhân viên
             </label>
             <select
               id='employee_type'
@@ -299,16 +299,16 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
               aria-invalid={Boolean(validationErrors.employee_type)}
             >
               <option value='' disabled>
-                Select employee type
+                Chọn loại nhân viên
               </option>
-              <option value='PART_TIME'>Part time</option>
-              <option value='FULL_TIME'>Full time</option>
+              <option value='PART_TIME'>Bán thời gian</option>
+              <option value='FULL_TIME'>Toàn thời gian</option>
             </select>
             {renderFieldError('employee_type')}
           </div>
           <div>
             <label className='block mb-2' htmlFor='start_date'>
-              Start Date
+              Ngày bắt đầu
             </label>
             <input
               id='start_date'
@@ -325,7 +325,7 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
             <>
               <div>
                 <label className='block mb-2' htmlFor='employment_status'>
-                  Employment Status
+                  Trạng thái làm việc
                 </label>
                 <select
                   id='employment_status'
@@ -334,16 +334,16 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
                   onChange={handleFieldChange}
                   aria-invalid={Boolean(validationErrors.employment_status)}
                 >
-                  <option value=''>No change</option>
-                  <option value='ACTIVE'>Active</option>
-                  <option value='ON_LEAVE'>On leave</option>
-                  <option value='RESIGNED'>Resigned</option>
+                  <option value=''>Không thay đổi</option>
+                  <option value='ACTIVE'>Đang làm việc</option>
+                  <option value='ON_LEAVE'>Đang nghỉ phép</option>
+                  <option value='RESIGNED'>Đã nghỉ việc</option>
                 </select>
                 {renderFieldError('employment_status')}
               </div>
               <div>
                 <label className='block mb-2' htmlFor='probation_status'>
-                  Probation Status
+                  Trạng thái thử việc
                 </label>
                 <select
                   id='probation_status'
@@ -352,11 +352,11 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
                   onChange={handleFieldChange}
                   aria-invalid={Boolean(validationErrors.probation_status)}
                 >
-                  <option value=''>No change</option>
-                  <option value='NOT_STARTED'>Not started</option>
-                  <option value='IN_PROGRESS'>In progress</option>
-                  <option value='PASSED'>Passed</option>
-                  <option value='FAILED'>Failed</option>
+                  <option value=''>Không thay đổi</option>
+                  <option value='NOT_STARTED'>Chưa bắt đầu</option>
+                  <option value='IN_PROGRESS'>Đang thực hiện</option>
+                  <option value='PASSED'>Đạt</option>
+                  <option value='FAILED'>Không đạt</option>
                 </select>
                 {renderFieldError('probation_status')}
               </div>
@@ -371,7 +371,7 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
           className='btn-secondary'
           onClick={() => (onCancel ? onCancel() : navigate(-1))}
         >
-          Cancel
+          Hủy
         </button>
         <button
           type='submit'
@@ -379,7 +379,7 @@ const EmployeeForm = ({ initData, onSuccess, onCancel }) => {
           className='btn-primary flex items-center justify-center'
         >
           {loading && <Loader2Icon className='w-4 h-4 mr-2 animate-spin' />}
-          {isEditMode ? 'Update Employee' : 'Create Employee'}
+          {isEditMode ? 'Cập nhật nhân viên' : 'Tạo nhân viên'}
         </button>
       </div>
     </form>

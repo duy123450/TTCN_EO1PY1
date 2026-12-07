@@ -272,14 +272,14 @@ describe('leave request page', () => {
       check_out: '2026-11-20T16:00:00.000Z',
     }]
     const { container } = render(<Request />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit a request' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo yêu cầu' }))
     fireEvent.change(container.querySelector('select[name="request_type"]'), {
       target: { value: 'ATTENDANCE_CORRECTION' },
     })
 
     expect(
       await screen.findByRole('option', {
-        name: 'Attendance #9 · Nov 20, 2026, 3:00 PM – Nov 20, 2026, 11:00 PM',
+        name: /Chấm công #9 · .*15:00.* – .*23:00/,
       }),
     ).toBeTruthy()
   })
@@ -292,7 +292,7 @@ describe('leave request page', () => {
     }]
     state.correctionRefreshFailureAfterSubmission = true
     const { container } = render(<Request />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit a request' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo yêu cầu' }))
     fireEvent.change(container.querySelector('select[name="request_type"]'), {
       target: { value: 'ATTENDANCE_CORRECTION' },
     })
@@ -302,18 +302,18 @@ describe('leave request page', () => {
     fireEvent.change(container.querySelector('input[name="proposed_check_in"]'), {
       target: { value: '2026-11-20T15:15' },
     })
-    fireEvent.change(screen.getByPlaceholderText('Briefly describe your request...'), {
+    fireEvent.change(screen.getByPlaceholderText('Mô tả ngắn gọn yêu cầu của bạn...'), {
       target: { value: 'Correction remains visible' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }))
 
     expect(await screen.findByText('Correction remains visible')).toBeTruthy()
     expect(
       await screen.findByText(
-        /correction request was submitted successfully, but request history could not be refreshed/i,
+        /Đã gửi yêu cầu điều chỉnh nhưng không thể tải lại lịch sử yêu cầu/i,
       ),
     ).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Submit a Request' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Gửi yêu cầu' })).toBeNull()
   })
 
   it('keeps a successful correction review reflected when history refresh fails', async () => {
@@ -334,17 +334,17 @@ describe('leave request page', () => {
     render(<Request />)
     const row = (await screen.findByText('Incorrect check-in')).closest('tr')
     fireEvent.click(
-      within(row).getByRole('button', { name: 'Approve request 92' }),
+      within(row).getByRole('button', { name: 'Duyệt yêu cầu 92' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
 
-    await waitFor(() => expect(within(row).getByText('APPROVED')).toBeTruthy())
+    await waitFor(() => expect(within(row).getByText('Đã duyệt')).toBeTruthy())
     expect(
       await screen.findByText(
-        /correction request was approved successfully, but request history could not be refreshed/i,
+        /Yêu cầu điều chỉnh chấm công đã duyệt thành công nhưng không thể tải lại lịch sử/i,
       ),
     ).toBeTruthy()
-    expect(within(row).queryByRole('button', { name: 'Approve request 92' })).toBeNull()
+    expect(within(row).queryByRole('button', { name: 'Duyệt yêu cầu 92' })).toBeNull()
   })
 
   it('refreshes correction audit history after a successful review', async () => {
@@ -364,15 +364,15 @@ describe('leave request page', () => {
     render(<Request />)
     const row = (await screen.findByText('Incorrect check-in')).closest('tr')
     fireEvent.click(
-      within(row).getByRole('button', { name: 'Approve request 92' }),
+      within(row).getByRole('button', { name: 'Duyệt yêu cầu 92' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
 
     expect(
-      await screen.findByText('Persistent attendance correction audit'),
+      await screen.findByText('Nhật ký điều chỉnh chấm công'),
     ).toBeTruthy()
     expect(
-      await screen.findByText('Action: ATTENDANCE_CORRECTION_APPROVED'),
+      await screen.findByText('Thao tác: Đã duyệt điều chỉnh chấm công'),
     ).toBeTruthy()
     expect(state.api.get.mock.calls.filter(
       ([path]) => path === '/attendance/corrections/audit',
@@ -397,14 +397,14 @@ describe('leave request page', () => {
     render(<Request />)
     const row = (await screen.findByText('Incorrect check-in')).closest('tr')
     fireEvent.click(
-      within(row).getByRole('button', { name: 'Approve request 92' }),
+      within(row).getByRole('button', { name: 'Duyệt yêu cầu 92' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
 
-    await waitFor(() => expect(within(row).getByText('APPROVED')).toBeTruthy())
+    await waitFor(() => expect(within(row).getByText('Đã duyệt')).toBeTruthy())
     expect(
       await screen.findByText(
-        /correction review succeeded, but audit history could not be refreshed/i,
+        /Đã xử lý yêu cầu điều chỉnh nhưng không thể tải lại lịch sử kiểm tra/i,
       ),
     ).toBeTruthy()
     expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -437,17 +437,17 @@ describe('leave request page', () => {
     render(<Request />)
     const row = (await screen.findByText('Incorrect check-in')).closest('tr')
     await waitFor(() => expect(correctionListCalls).toBe(1))
-    fireEvent.change(screen.getByLabelText('Status'), {
+    fireEvent.change(screen.getByLabelText('Trạng thái'), {
       target: { value: 'APPROVED' },
     })
     await waitFor(() => expect(correctionListCalls).toBe(2))
 
     fireEvent.click(
-      within(row).getByRole('button', { name: 'Approve request 92' }),
+      within(row).getByRole('button', { name: 'Duyệt yêu cầu 92' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
     await waitFor(() => expect(correctionListCalls).toBe(3))
-    await waitFor(() => expect(within(row).getByText('APPROVED')).toBeTruthy())
+    await waitFor(() => expect(within(row).getByText('Đã duyệt')).toBeTruthy())
 
     await act(async () => {
       staleListResponse.resolve({
@@ -460,7 +460,7 @@ describe('leave request page', () => {
       })
       await staleListResponse.promise
     })
-    expect(within(row).getByText('APPROVED')).toBeTruthy()
+    expect(within(row).getByText('Đã duyệt')).toBeTruthy()
   })
 
   it('ignores an older audit response after a newer post-review audit refresh', async () => {
@@ -491,12 +491,12 @@ describe('leave request page', () => {
     const row = (await screen.findByText('Incorrect check-in')).closest('tr')
     await waitFor(() => expect(auditCalls).toBe(1))
     fireEvent.click(
-      within(row).getByRole('button', { name: 'Approve request 92' }),
+      within(row).getByRole('button', { name: 'Duyệt yêu cầu 92' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
 
     expect(
-      await screen.findByText('Action: ATTENDANCE_CORRECTION_APPROVED'),
+      await screen.findByText('Thao tác: Đã duyệt điều chỉnh chấm công'),
     ).toBeTruthy()
     expect(auditCalls).toBe(2)
     await act(async () => {
@@ -504,7 +504,7 @@ describe('leave request page', () => {
       await staleAuditResponse.promise
     })
     expect(
-      screen.getByText('Action: ATTENDANCE_CORRECTION_APPROVED'),
+      screen.getByText('Thao tác: Đã duyệt điều chỉnh chấm công'),
     ).toBeTruthy()
   })
 
@@ -539,9 +539,9 @@ describe('leave request page', () => {
     await waitFor(() => expect(auditCalls).toBe(1))
 
     fireEvent.click(
-      within(row).getByRole('button', { name: 'Approve request 92' }),
+      within(row).getByRole('button', { name: 'Duyệt yêu cầu 92' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
     await waitFor(() => expect(correctionListCalls).toBe(2))
     expect(state.api.post).toHaveBeenCalledWith(
       '/attendance/corrections/92/approve',
@@ -566,7 +566,7 @@ describe('leave request page', () => {
 
   it('submits a manual overnight overtime request to the persistent API', async () => {
     const { container } = render(<Request />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit a request' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo yêu cầu' }))
     fireEvent.change(container.querySelector('select[name="request_type"]'), {
       target: { value: 'OVERTIME' },
     })
@@ -576,10 +576,10 @@ describe('leave request page', () => {
     fireEvent.change(container.querySelector('input[name="end_time"]'), {
       target: { value: '2026-11-20T01:00' },
     })
-    fireEvent.change(screen.getByPlaceholderText('Briefly describe your request...'), {
+    fireEvent.change(screen.getByPlaceholderText('Mô tả ngắn gọn yêu cầu của bạn...'), {
       target: { value: 'After-hours inventory' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }))
 
     await waitFor(() => {
       expect(state.api.post).toHaveBeenCalledWith('/overtime-requests', {
@@ -589,7 +589,7 @@ describe('leave request page', () => {
       })
     })
     expect(await screen.findByText('After-hours inventory')).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Submit a Request' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Gửi yêu cầu' })).toBeNull()
   })
 
   it('submits inclusive leave dates and does not display the old overtime preview', async () => {
@@ -611,20 +611,20 @@ describe('leave request page', () => {
     ]
 
     render(<Request />)
-    await screen.findByRole('button', { name: 'Submit a request' })
+    await screen.findByRole('button', { name: 'Tạo yêu cầu' })
     expect(screen.queryByText('Overtime preview')).toBeNull()
     expect(screen.queryByText('Mock leave preview')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Submit a request' }))
-    fireEvent.change(screen.getByLabelText('Start date'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo yêu cầu' }))
+    fireEvent.change(screen.getByLabelText('Ngày bắt đầu'), {
       target: { value: '2026-11-20' },
     })
-    fireEvent.change(screen.getByLabelText('End date (inclusive)'), {
+    fireEvent.change(screen.getByLabelText('Ngày kết thúc (bao gồm ngày này)'), {
       target: { value: '2026-11-22' },
     })
-    fireEvent.change(screen.getByPlaceholderText('Briefly describe your request...'), {
+    fireEvent.change(screen.getByPlaceholderText('Mô tả ngắn gọn yêu cầu của bạn...'), {
       target: { value: 'Personal leave' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }))
 
     await waitFor(() => {
       expect(state.api.post).toHaveBeenCalledWith('/leave-requests', {
@@ -634,7 +634,7 @@ describe('leave request page', () => {
       })
     })
     expect(await screen.findByText('Personal leave')).toBeTruthy()
-    expect(screen.getAllByText('PENDING').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Chờ duyệt').length).toBeGreaterThan(0)
   })
 
   it('shows submission errors without closing the leave form', async () => {
@@ -642,22 +642,22 @@ describe('leave request page', () => {
       response: { data: { message: 'Leave request was not saved' } },
     })
     render(<Request />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit a request' }))
-    fireEvent.change(screen.getByLabelText('Start date'), {
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo yêu cầu' }))
+    fireEvent.change(screen.getByLabelText('Ngày bắt đầu'), {
       target: { value: '2026-11-20' },
     })
-    fireEvent.change(screen.getByLabelText('End date (inclusive)'), {
+    fireEvent.change(screen.getByLabelText('Ngày kết thúc (bao gồm ngày này)'), {
       target: { value: '2026-11-20' },
     })
-    fireEvent.change(screen.getByPlaceholderText('Briefly describe your request...'), {
+    fireEvent.change(screen.getByPlaceholderText('Mô tả ngắn gọn yêu cầu của bạn...'), {
       target: { value: 'Personal leave' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }))
 
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Leave request was not saved',
+      'Không thể gửi yêu cầu nghỉ phép.',
     )
-    expect(screen.getByRole('heading', { name: 'Submit a Request' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Gửi yêu cầu' })).toBeTruthy()
   })
 
   it('keeps a successful submission visible when the history refresh fails', async () => {
@@ -677,25 +677,25 @@ describe('leave request page', () => {
     })
 
     render(<Request />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit a request' }))
-    fireEvent.change(screen.getByLabelText('Start date'), {
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo yêu cầu' }))
+    fireEvent.change(screen.getByLabelText('Ngày bắt đầu'), {
       target: { value: '2026-11-20' },
     })
-    fireEvent.change(screen.getByLabelText('End date (inclusive)'), {
+    fireEvent.change(screen.getByLabelText('Ngày kết thúc (bao gồm ngày này)'), {
       target: { value: '2026-11-20' },
     })
-    fireEvent.change(screen.getByPlaceholderText('Briefly describe your request...'), {
+    fireEvent.change(screen.getByPlaceholderText('Mô tả ngắn gọn yêu cầu của bạn...'), {
       target: { value: 'Saved despite refresh failure' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }))
 
     expect(await screen.findByText('Saved despite refresh failure')).toBeTruthy()
     expect(
       await screen.findByText(
-        /submitted successfully, but request history could not be refreshed/i,
+        /Đã gửi yêu cầu nghỉ phép nhưng không thể tải lại lịch sử yêu cầu/i,
       ),
     ).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Submit a Request' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Gửi yêu cầu' })).toBeNull()
     expect(state.api.post).toHaveBeenCalledTimes(1)
   })
 
@@ -727,17 +727,17 @@ describe('leave request page', () => {
     render(<Request />)
     const approvalRow = (await screen.findByText('Taylor Employee')).closest('tr')
     fireEvent.click(
-      within(approvalRow).getByRole('button', { name: 'Approve request 71' }),
+      within(approvalRow).getByRole('button', { name: 'Duyệt yêu cầu 71' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
-    await waitFor(() => expect(within(approvalRow).getByText('APPROVED')).toBeTruthy())
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
+    await waitFor(() => expect(within(approvalRow).getByText('Đã duyệt')).toBeTruthy())
 
     const rejectionRow = screen.getByText('Jordan Employee').closest('tr')
     fireEvent.click(
-      within(rejectionRow).getByRole('button', { name: 'Reject request 72' }),
+      within(rejectionRow).getByRole('button', { name: 'Từ chối yêu cầu 72' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm rejection' }))
-    await waitFor(() => expect(within(rejectionRow).getByText('REJECTED')).toBeTruthy())
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận từ chối' }))
+    await waitFor(() => expect(within(rejectionRow).getByText('Từ chối')).toBeTruthy())
     expect(state.api.post).toHaveBeenCalledWith('/leave-requests/71/approve', {})
     expect(state.api.post).toHaveBeenCalledWith('/leave-requests/72/reject', {})
   })
@@ -777,12 +777,12 @@ describe('leave request page', () => {
       expect(overtimeRow).not.toBe(leaveRow)
 
       fireEvent.click(
-        within(overtimeRow).getByRole('button', { name: 'Approve request 2' }),
+        within(overtimeRow).getByRole('button', { name: 'Duyệt yêu cầu 2' }),
       )
-      fireEvent.change(screen.getByLabelText('Confirmed actual overtime minutes'), {
+      fireEvent.change(screen.getByLabelText('Số phút làm thêm thực tế được xác nhận'), {
         target: { value: '60' },
       })
-      fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
       await waitFor(() =>
         expect(state.api.post).toHaveBeenCalledWith(
           '/overtime-requests/2/approve',
@@ -796,9 +796,9 @@ describe('leave request page', () => {
       expect(state.previewReview).not.toHaveBeenCalled()
 
       fireEvent.click(
-        within(leaveRow).getByRole('button', { name: 'Approve request 2' }),
+        within(leaveRow).getByRole('button', { name: 'Duyệt yêu cầu 2' }),
       )
-      fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
       await waitFor(() =>
         expect(state.api.post).toHaveBeenCalledWith(
           '/leave-requests/2/approve',
@@ -845,15 +845,15 @@ describe('leave request page', () => {
     render(<Request />)
     const row = (await screen.findByText('Taylor Employee')).closest('tr')
     fireEvent.click(
-      within(row).getByRole('button', { name: 'Approve request 71' }),
+      within(row).getByRole('button', { name: 'Duyệt yêu cầu 71' }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
 
-    await waitFor(() => expect(within(row).getByText('APPROVED')).toBeTruthy())
-    expect(within(row).queryByRole('button', { name: 'Approve request 71' })).toBeNull()
+    await waitFor(() => expect(within(row).getByText('Đã duyệt')).toBeTruthy())
+    expect(within(row).queryByRole('button', { name: 'Duyệt yêu cầu 71' })).toBeNull()
     expect(
       await screen.findByText(
-        /approved successfully, but request history could not be refreshed/i,
+        /Yêu cầu nghỉ phép đã duyệt thành công nhưng không thể tải lại lịch sử/i,
       ),
     ).toBeTruthy()
   })
@@ -886,13 +886,13 @@ describe('leave request page', () => {
     render(<Request />)
     const row = (await screen.findByText('Stocktaking')).closest('tr')
     fireEvent.click(
-      within(row).getByRole('button', { name: 'Approve request 73' }),
+      within(row).getByRole('button', { name: 'Duyệt yêu cầu 73' }),
     )
-    expect(screen.getByLabelText('Confirmed actual overtime minutes').value).toBe('180')
-    fireEvent.change(screen.getByLabelText('Confirmed actual overtime minutes'), {
+    expect(screen.getByLabelText('Số phút làm thêm thực tế được xác nhận').value).toBe('180')
+    fireEvent.change(screen.getByLabelText('Số phút làm thêm thực tế được xác nhận'), {
       target: { value: '90' },
     })
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm approval' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận duyệt' }))
     await waitFor(() =>
       expect(state.api.post).toHaveBeenCalledWith(
         '/overtime-requests/73/approve',
@@ -903,10 +903,10 @@ describe('leave request page', () => {
 
     const rejectionRow = screen.getByText('Rejected submission').closest('tr')
     fireEvent.click(
-      within(rejectionRow).getByRole('button', { name: 'Reject request 74' }),
+      within(rejectionRow).getByRole('button', { name: 'Từ chối yêu cầu 74' }),
     )
-    expect(screen.queryByLabelText('Rejection reason')).toBeNull()
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm rejection' }))
+    expect(screen.queryByLabelText('Lý do từ chối')).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận từ chối' }))
     await waitFor(() =>
       expect(state.api.post).toHaveBeenCalledWith(
         '/overtime-requests/74/reject',
@@ -935,7 +935,7 @@ describe('leave request page', () => {
 
     expect(
       await screen.findByText(
-        'Reviewed by store-manager at Dec 6, 2026, 11:23 AM',
+        'Người duyệt: store-manager · Thời điểm: 11:23 6 thg 12, 2026',
       ),
     ).toBeTruthy()
   })

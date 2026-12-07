@@ -1,24 +1,29 @@
 import { useEffect, useState } from 'react'
 import api from '../api/axios'
-
-const employeeTypeLabels = {
-  PART_TIME: 'Part time (PT)',
-  FULL_TIME: 'Full time (FT)',
-}
+import {
+  getEmployeeTypeLabel,
+  getStatusLabel,
+  getUserFacingApiError,
+} from '../utils/uiText'
 
 const formatDate = (value) => {
   if (!value) {
     return '—'
   }
 
-  const dateOnly = String(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0]
-  return dateOnly || String(value)
+  const dateOnly = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!dateOnly) return '—'
+  const [, year, month, day] = dateOnly
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date)
 }
 
-const formatStatus = (value) =>
-  typeof value === 'string' && value
-    ? value.replaceAll('_', ' ').toLowerCase()
-    : '—'
+const formatStatus = (value) => getStatusLabel(value)
 
 const Profile = () => {
   const [profile, setProfile] = useState(null)
@@ -55,9 +60,10 @@ const Profile = () => {
           setMissingProfile(true)
         } else if (active) {
           setLoadError(
-            error?.response?.data?.message ||
-              error.message ||
-              'Unable to load your profile. Please try again.',
+            getUserFacingApiError(
+              error,
+              'Không thể tải hồ sơ của bạn. Vui lòng thử lại.',
+            ),
           )
         }
       } finally {
@@ -75,37 +81,36 @@ const Profile = () => {
 
   const fields = profile
     ? [
-        ['Full name', profile.full_name || '—'],
-        ['Phone number', profile.phone || '—'],
-        ['Date of birth', formatDate(profile.date_of_birth)],
+        ['Họ và tên', profile.full_name || '—'],
+        ['Số điện thoại', profile.phone || '—'],
+        ['Ngày sinh', formatDate(profile.date_of_birth)],
         [
-          'Employee type',
-          employeeTypeLabels[profile.employee_type] ||
-            formatStatus(profile.employee_type),
+          'Loại nhân viên',
+          getEmployeeTypeLabel(profile.employee_type),
         ],
-        ['Start date', formatDate(profile.start_date)],
-        ['Employment status', formatStatus(profile.employment_status)],
-        ['Probation status', formatStatus(profile.probation_status)],
+        ['Ngày bắt đầu', formatDate(profile.start_date)],
+        ['Trạng thái làm việc', formatStatus(profile.employment_status)],
+        ['Trạng thái thử việc', formatStatus(profile.probation_status)],
       ]
     : []
 
   return (
     <div className='animate-fade-in space-y-6'>
       <header className='page-header'>
-        <h1 className='page-title'>My Profile</h1>
-        <p className='page-subtitle'>View your personal and employment details.</p>
+        <h1 className='page-title'>Hồ sơ của tôi</h1>
+        <p className='page-subtitle'>Xem thông tin cá nhân và công việc của bạn.</p>
       </header>
 
       {loading ? (
         <p className='card p-6 text-center text-sm text-text-secondary'>
-          Loading your profile...
+          Đang tải hồ sơ...
         </p>
       ) : missingProfile ? (
         <p
           role='alert'
           className='rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800'
         >
-          No employee profile is linked to your account.
+          Tài khoản của bạn chưa được liên kết với hồ sơ nhân viên.
         </p>
       ) : loadError ? (
         <div className='space-y-3'>
@@ -120,13 +125,13 @@ const Profile = () => {
             className='btn-secondary'
             onClick={() => setRetryCount((count) => count + 1)}
           >
-            Try again
+            Thử lại
           </button>
         </div>
       ) : (
         <section
           className='card p-5 sm:p-6'
-          aria-label='Employee profile details'
+          aria-label='Thông tin hồ sơ nhân viên'
         >
           <dl className='grid grid-cols-1 gap-5 sm:grid-cols-2'>
             {fields.map(([label, value]) => (

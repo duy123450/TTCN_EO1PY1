@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 const idInputSchema = z.union([z.number(), z.string()], {
-  error: 'Enter a positive whole-number ID.',
+  error: 'Mã định danh phải là số nguyên dương.',
 })
 
 export const positiveIntegerIdSchema = idInputSchema
@@ -14,7 +14,7 @@ export const positiveIntegerIdSchema = idInputSchema
   })
   .refine(
     (value) => Number.isSafeInteger(value) && value > 0,
-    'Enter a positive whole-number ID.',
+    'Mã định danh phải là số nguyên dương.',
   )
 
 const isValidCalendarDate = (value) => {
@@ -46,14 +46,14 @@ const isValidCalendarDate = (value) => {
 export const dateStringSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, {
-    error: 'Use the date format YYYY-MM-DD.',
+    error: 'Ngày phải theo định dạng YYYY-MM-DD.',
   })
   .refine(isValidCalendarDate, {
-    error: 'Enter a valid calendar date.',
+    error: 'Vui lòng nhập ngày hợp lệ.',
   })
 
 export const timeStringSchema = z
   .string()
   .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, {
-    error: 'Use a valid 24-hour time in HH:mm format.',
+    error: 'Giờ phải theo định dạng 24 giờ HH:mm.',
   })

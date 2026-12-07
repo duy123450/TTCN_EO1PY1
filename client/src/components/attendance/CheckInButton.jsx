@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { LogInIcon, LogOutIcon } from 'lucide-react'
 
 const formatCheckInTime = (value) => {
-  if (typeof value !== 'string' || value.trim() === '') return 'time unavailable'
+  if (typeof value !== 'string' || value.trim() === '') return 'Không có thời gian'
   const mysqlDate = value.match(
     /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/,
   )
@@ -11,8 +11,8 @@ const formatCheckInTime = (value) => {
         `${mysqlDate[1]}-${mysqlDate[2]}-${mysqlDate[3]}T${mysqlDate[4]}:${mysqlDate[5]}:${mysqlDate[6] ?? '00'}Z`,
       )
     : new Date(value)
-  if (Number.isNaN(date.getTime())) return 'time unavailable'
-  return new Intl.DateTimeFormat('en-US', {
+  if (Number.isNaN(date.getTime())) return 'Không có thời gian'
+  return new Intl.DateTimeFormat('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -48,25 +48,25 @@ const CheckInButton = ({
     <section className='card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6'>
       <div>
         <h2 className='font-semibold text-text-primary'>
-          {hasOpenSession ? 'Attendance session in progress' : 'Today'}
+          {hasOpenSession ? 'Phiên chấm công đang diễn ra' : 'Hôm nay'}
         </h2>
         <p className='mt-1 text-sm text-text-secondary'>
           {hasOpenSession
-            ? `Checked in at ${formatCheckInTime(openRecord.check_in)}.`
+            ? `Đã chấm công vào lúc ${formatCheckInTime(openRecord.check_in)}.`
             : selectedShift
-              ? `Published shift #${selectedShift.shift_id}: ${selectedShift.start_time}–${selectedShift.end_time}.`
-              : 'No published shift is assigned to you for today. Check-in is unavailable.'}
+              ? `Ca làm đã công bố #${selectedShift.shift_id}: ${selectedShift.start_time}–${selectedShift.end_time}.`
+              : 'Hôm nay bạn chưa được phân ca đã công bố nên không thể chấm công vào.'}
         </p>
         {!hasOpenSession && assignedShifts.length > 1 && (
           <label className='mt-3 flex max-w-sm flex-col gap-1 text-sm text-text-secondary'>
-            Shift for today
+            Chọn ca làm hôm nay
             <select
               value={selectedShift?.shift_id ?? ''}
               onChange={(event) => setSelectedShiftId(event.target.value)}
             >
               {assignedShifts.map((shift) => (
                 <option key={shift.shift_id} value={shift.shift_id}>
-                  Shift #{shift.shift_id} · {shift.start_time}–{shift.end_time}
+                  Ca #{shift.shift_id} · {shift.start_time}–{shift.end_time}
                 </option>
               ))}
             </select>
@@ -88,16 +88,16 @@ const CheckInButton = ({
         className='btn-primary inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50'
       >
         {processing ? (
-          'Processing...'
+          'Đang xử lý...'
         ) : hasOpenSession ? (
           <>
             <LogOutIcon className='size-4' />
-            Check out
+            Chấm công ra
           </>
         ) : (
           <>
             <LogInIcon className='size-4' />
-            Check in
+            Chấm công vào
           </>
         )}
       </button>

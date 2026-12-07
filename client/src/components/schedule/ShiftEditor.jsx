@@ -101,17 +101,17 @@ const ShiftEditor = ({
               id='shift-editor-title'
               className='text-lg font-semibold text-text-primary'
             >
-              {shift ? 'Edit shift' : 'Add shift'}
+              {shift ? 'Chỉnh sửa ca làm' : 'Thêm ca làm'}
             </h2>
             <p className='mt-1 text-sm text-text-secondary'>
-              Shift times must start and end on the same day.
+              Ca làm phải bắt đầu và kết thúc trong cùng một ngày.
             </p>
           </div>
           <button
             type='button'
             onClick={onCancel}
             disabled={disabled}
-            aria-label='Close shift editor'
+            aria-label='Đóng biểu mẫu ca làm'
             className='rounded-lg p-2 text-text-secondary hover:bg-background'
           >
             <XIcon className='size-5' />
@@ -121,7 +121,7 @@ const ShiftEditor = ({
         <form onSubmit={handleSubmit} className='space-y-4'>
           <div>
             <label className='block text-sm font-medium text-text-secondary'>
-              Employee
+              Nhân viên
               <select
                 value={employeeId}
                 onChange={(event) => {
@@ -133,7 +133,7 @@ const ShiftEditor = ({
                 required
                 aria-invalid={Boolean(validationErrors.employee_id)}
               >
-                <option value=''>Select employee</option>
+                <option value=''>Chọn nhân viên</option>
                 {employees.map((employee) => (
                   <option
                     key={employee.employee_id}
@@ -149,7 +149,7 @@ const ShiftEditor = ({
 
           <div>
             <label className='block text-sm font-medium text-text-secondary'>
-              Work date
+              Ngày làm việc
               <input
                 type='date'
                 value={workDate}
@@ -171,7 +171,7 @@ const ShiftEditor = ({
           <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
             <div>
               <label className='block text-sm font-medium text-text-secondary'>
-                Start time
+                Giờ bắt đầu
                 <input
                   type='time'
                   value={startTime}
@@ -189,7 +189,7 @@ const ShiftEditor = ({
             </div>
             <div>
               <label className='block text-sm font-medium text-text-secondary'>
-                End time
+                Giờ kết thúc
                 <input
                   type='time'
                   value={endTime}
@@ -209,7 +209,7 @@ const ShiftEditor = ({
 
           {employees.length === 0 && (
             <p className='text-sm text-text-secondary'>
-              No employee records are available.
+              Không có hồ sơ nhân viên.
             </p>
           )}
           {validationErrors.shift && (
@@ -225,14 +225,14 @@ const ShiftEditor = ({
               disabled={disabled}
               className='btn-secondary'
             >
-              Cancel
+              Hủy
             </button>
             <button
               type='submit'
               disabled={employees.length === 0 || disabled}
               className='btn-primary'
             >
-              {shift ? 'Save changes' : 'Add shift'}
+              {shift ? 'Lưu thay đổi' : 'Thêm ca làm'}
             </button>
           </div>
         </form>

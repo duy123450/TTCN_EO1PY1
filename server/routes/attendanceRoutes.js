@@ -26,6 +26,8 @@ import {
     rejectCorrection,
     getCorrectionAudit,
 } from '../controllers/attendanceController.js'
+import { getAttendanceHoursSummary } from '../controllers/attendanceHoursController.js'
+import { attendanceHoursQuerySchema } from '../schemas/attendanceHoursSchema.js'
 
 const router = express.Router()
 
@@ -44,6 +46,11 @@ const validateCheckOut = validateRequest(
 const validateManagerAttendanceQuery = validateRequest(
     { query: managerAttendanceQuerySchema },
     { message: 'Invalid attendance filters', includeErrors: false },
+)
+
+const validateAttendanceHoursQuery = validateRequest(
+    { query: attendanceHoursQuerySchema },
+    { message: 'Invalid attendance hours period', includeErrors: false },
 )
 
 const validateEmployeeAttendanceQuery = validateRequest(
@@ -96,6 +103,12 @@ router.get(
     authorizeRoles('MANAGER', 'EMPLOYEE'),
     validateAttendanceQuery,
     getAttendance,
+)
+router.get(
+    '/hours-summary',
+    authorizeRoles('MANAGER'),
+    validateAttendanceHoursQuery,
+    getAttendanceHoursSummary,
 )
 
 router.post(

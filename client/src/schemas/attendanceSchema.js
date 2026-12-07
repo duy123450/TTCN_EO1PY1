@@ -12,7 +12,7 @@ const dateRangeShape = {
 const hasOrderedDateRange = ({ start_date: startDate, end_date: endDate }) =>
   startDate === undefined || endDate === undefined || startDate <= endDate
 
-const dateRangeError = 'Start date must not be after end date.'
+const dateRangeError = 'Ngày bắt đầu không được sau ngày kết thúc.'
 
 export const attendanceCheckInBodySchema = z
   .object({

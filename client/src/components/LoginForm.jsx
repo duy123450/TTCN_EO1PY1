@@ -4,6 +4,7 @@ import { ArrowLeftIcon, EyeIcon, EyeOffIcon, Loader2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { validateLoginInput } from '../utils/validation'
+import { getUserFacingApiError } from '../utils/uiText'
 
 const LoginForm = ({ role, title, subtitle }) => {
   const navigate = useNavigate()
@@ -31,7 +32,12 @@ const LoginForm = ({ role, title, subtitle }) => {
         replace: true,
       })
     } catch (submitError) {
-      setError(submitError?.response?.data?.message || submitError.message || 'Login failed. Please try again.')
+      setError(
+        getUserFacingApiError(
+          submitError,
+          'Đăng nhập không thành công. Vui lòng thử lại.',
+        ),
+      )
     } finally {
       setLoading(false)
     }
@@ -46,7 +52,7 @@ const LoginForm = ({ role, title, subtitle }) => {
             to='/login'
             className='inline-flex items-center gap-2 text-text-secondary hover:text-text-primary text-sm mb-10 transition-colors'
           >
-            <ArrowLeftIcon size={16} /> Back to portals
+            <ArrowLeftIcon size={16} /> Quay lại trang chọn cổng
           </Link>
           <div className='mb-8'>
             <h1 className='text-2xl sm:text-3xl font-medium text-text-primary'>
@@ -67,20 +73,20 @@ const LoginForm = ({ role, title, subtitle }) => {
           <form className='space-y-5' onSubmit={handleSubmit}>
             <div>
               <label className='block text-sm font-medium text-text-secondary mb-2'>
-                Username
+                Tên đăng nhập
               </label>
               <input
                 type='text'
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 required
-                placeholder='Enter your username'
+                placeholder='Nhập tên đăng nhập'
                 autoComplete='username'
               />
             </div>
             <div>
               <label className='block text-sm font-medium text-text-secondary mb-2'>
-                Password
+                Mật khẩu
               </label>
               <div className='relative'>
                 <input
@@ -96,6 +102,7 @@ const LoginForm = ({ role, title, subtitle }) => {
                   type='button'
                   className='absolute right-3 top-1/2 -translate-y-1/2 text-text-secondary hover:text-text-primary transition-colors'
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                 >
                   {showPassword ? (
                     <EyeOffIcon size={18} />
@@ -111,7 +118,7 @@ const LoginForm = ({ role, title, subtitle }) => {
               className='w-full py-3 bg-linear-to-r from-brand-dark to-brand text-white rounded-md text-sm font-semibold hover:from-brand hover:to-brand-dark disabled:opacity-50 transition-all duration-200 shadow-lg shadow-brand/25 active:scale-[0.98] flex items-center justify-center'
             >
               {loading && <Loader2Icon className='animate-spin h-4 w-4 mr-2' />}
-              Sign in
+              Đăng nhập
             </button>
           </form>
         </div>

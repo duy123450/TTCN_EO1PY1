@@ -1,10 +1,11 @@
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import Loading from './Loading'
 import { useAuth } from '../context/AuthContext'
 
 const ProtectedRoute = ({ children, allowedRoles = ['MANAGER', 'EMPLOYEE'] }) => {
   const { isAuthenticated, isLoading, user } = useAuth()
   const location = useLocation()
+  const outletContext = useOutletContext()
 
   if (isLoading) {
     return <Loading />
@@ -23,7 +24,7 @@ const ProtectedRoute = ({ children, allowedRoles = ['MANAGER', 'EMPLOYEE'] }) =>
     )
   }
 
-  return children
+  return children ?? <Outlet context={outletContext} />
 }
 
 export const PublicRoute = ({ children }) => {

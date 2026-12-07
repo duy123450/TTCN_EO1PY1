@@ -4,15 +4,17 @@ import toast from 'react-hot-toast'
 import api from '../api/axios'
 import EmployeeScheduleView from '../components/schedule/EmployeeScheduleView'
 import ManagerScheduleView from '../components/schedule/ManagerScheduleView'
+import ShiftExchangePanel from '../components/schedule/ShiftExchangePanel'
+import { getUserFacingApiError } from '../utils/uiText'
 
 const DAY_NAMES = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+  'Chủ Nhật',
 ]
 
 const toDateKey = (date) => {
@@ -41,7 +43,7 @@ const getMonday = (date) => {
 }
 
 const getApiErrorMessage = (error, fallback) =>
-  error?.response?.data?.message || error.message || fallback
+  getUserFacingApiError(error, fallback)
 
 const isPublished = (value) => value === true || Number(value) === 1
 
@@ -70,9 +72,48 @@ const WorkSchedule = () => {
   const [savingDraft, setSavingDraft] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [exchangeRequests, setExchangeRequests] = useState([])
+  const [exchangeLoading, setExchangeLoading] = useState(true)
+  const [exchangeLoadError, setExchangeLoadError] = useState('')
+  const [exchangeActionError, setExchangeActionError] = useState('')
+  const [exchangeActionPending, setExchangeActionPending] = useState(false)
   const nextTemporaryShiftId = useRef(-1)
   const weekEnd = toDateKey(addDays(parseDateKey(weekStart), 6))
   const loading = loadedWeekStart !== weekStart || refreshing
+
+  const loadExchangeRequests = useCallback(
+    async (isActive = () => true) => {
+      if (role !== 'EMPLOYEE') return false
+      if (isActive()) setExchangeLoading(true)
+      try {
+        const response = await api.get('/shift-exchanges', {
+          params: { week_start: weekStart, week_end: weekEnd },
+        })
+        const nextRequests = response?.data?.data
+        if (!Array.isArray(nextRequests)) {
+          throw new Error('Dữ liệu yêu cầu đổi ca không hợp lệ.')
+        }
+        if (isActive()) {
+          setExchangeRequests(nextRequests)
+          setExchangeLoadError('')
+        }
+        return true
+      } catch (error) {
+        if (isActive()) {
+          setExchangeLoadError(
+            getApiErrorMessage(
+              error,
+              'Không thể tải danh sách yêu cầu đổi ca.',
+            ),
+          )
+        }
+        return false
+      } finally {
+        if (isActive()) setExchangeLoading(false)
+      }
+    },
+    [role, weekEnd, weekStart],
+  )
 
   const weekDays = useMemo(
     () =>
@@ -102,7 +143,7 @@ const WorkSchedule = () => {
           await Promise.all(requests)
         const allShifts = shiftResponse?.data?.data
         if (!Array.isArray(allShifts)) {
-          throw new Error('The server returned invalid schedule data.')
+          throw new Error('Lịch làm việc nhận được không hợp lệ.')
         }
 
         const activeShifts = allShifts.filter(
@@ -114,7 +155,7 @@ const WorkSchedule = () => {
           role === 'MANAGER' &&
           (!Array.isArray(nextEmployees) || !Array.isArray(nextAvailability))
         ) {
-          throw new Error('The server returned invalid scheduling data.')
+          throw new Error('Dữ liệu xếp lịch nhận được không hợp lệ.')
         }
 
         if (!isActive()) return
@@ -139,7 +180,7 @@ const WorkSchedule = () => {
           setLoadError(
             getApiErrorMessage(
               error,
-              'Unable to load the weekly schedule. Please try again.',
+              'Không thể tải lịch làm việc tuần. Vui lòng thử lại.',
             ),
           )
         }
@@ -160,6 +201,16 @@ const WorkSchedule = () => {
       active = false
     }
   }, [loadWeekData])
+
+  useEffect(() => {
+    let active = true
+    if (role === 'EMPLOYEE') {
+      void Promise.resolve().then(() => loadExchangeRequests(() => active))
+    }
+    return () => {
+      active = false
+    }
+  }, [loadExchangeRequests, role])
 
   const changeWeek = (offset) => {
     setLoadError('')
@@ -241,15 +292,15 @@ const WorkSchedule = () => {
 
       const refreshed = await loadWeekData()
       if (refreshed) {
-        toast.success('Schedule draft saved.')
+        toast.success('Đã lưu bản nháp lịch làm việc.')
       } else {
-        toast.error('Draft saved, but the schedule could not be refreshed.')
+        toast.error('Đã lưu bản nháp nhưng không thể tải lại lịch.')
       }
     } catch (error) {
       await loadWeekData()
       const message = getApiErrorMessage(
         error,
-        'Unable to save the schedule draft. Please try again.',
+        'Không thể lưu bản nháp lịch làm việc. Vui lòng thử lại.',
       )
       setLoadError(message)
       toast.error(message)
@@ -270,14 +321,14 @@ const WorkSchedule = () => {
       })
       const refreshed = await loadWeekData()
       if (refreshed) {
-        toast.success('Weekly schedule published.')
+        toast.success('Đã công bố lịch làm việc tuần.')
       } else {
-        toast.error('Schedule published, but the status could not be refreshed.')
+        toast.error('Đã công bố lịch nhưng không thể tải lại trạng thái.')
       }
     } catch (error) {
       const message = getApiErrorMessage(
         error,
-        'Unable to publish the weekly schedule. Please try again.',
+        'Không thể công bố lịch làm việc tuần. Vui lòng thử lại.',
       )
       setLoadError(message)
       toast.error(message)
@@ -286,10 +337,56 @@ const WorkSchedule = () => {
     }
   }
 
+  const performExchangeAction = async (action, successMessage) => {
+    if (exchangeActionPending) return false
+
+    setExchangeActionPending(true)
+    setExchangeActionError('')
+    try {
+      await action()
+      toast.success(successMessage)
+      await loadExchangeRequests()
+      return true
+    } catch (error) {
+      const message = getApiErrorMessage(
+        error,
+        'Không thể thực hiện thao tác đổi ca.',
+      )
+      setExchangeActionError(message)
+      toast.error(message)
+      return false
+    } finally {
+      setExchangeActionPending(false)
+    }
+  }
+
+  const handleCreateExchange = (values) =>
+    performExchangeAction(
+      () => api.post('/shift-exchanges', values),
+      'Đã gửi yêu cầu đổi ca.',
+    )
+
+  const handleVolunteer = (switchId, values) =>
+    performExchangeAction(
+      () => api.post(`/shift-exchanges/${switchId}/volunteer`, values),
+      'Đã gửi đăng ký nhận thay. Cần chờ hai nhân viên xác nhận.',
+    )
+
+  const handleExchangeDecision = (switchId, decision) =>
+    performExchangeAction(
+      () =>
+        api.post(`/shift-exchanges/${switchId}/confirm`, {
+          decision,
+        }),
+      decision === 'CONFIRM'
+        ? 'Đã ghi nhận xác nhận đổi ca.'
+        : 'Đã từ chối yêu cầu đổi ca.',
+    )
+
   if (role !== 'MANAGER' && role !== 'EMPLOYEE') {
     return (
       <p className='py-12 text-center text-text-secondary'>
-        Work Schedule is unavailable for this role.
+        Lịch làm việc không khả dụng cho vai trò này.
       </p>
     )
   }
@@ -298,35 +395,35 @@ const WorkSchedule = () => {
     <div className='animate-fade-in space-y-6'>
       <header className='page-header'>
         <h1 className='page-title'>
-          {role === 'MANAGER' ? 'Work Schedule' : 'My Schedule'}
+          {role === 'MANAGER' ? 'Lịch làm việc' : 'Lịch làm việc của tôi'}
         </h1>
         <p className='page-subtitle'>
           {role === 'MANAGER'
-            ? 'Prepare and publish the weekly employee schedule.'
-            : 'View your published shifts and OFF days for the selected week.'}
+            ? 'Chuẩn bị và công bố lịch làm việc tuần cho nhân viên.'
+            : 'Xem các ca làm đã công bố và ngày nghỉ trong tuần đã chọn.'}
         </p>
       </header>
 
       <section className='flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between'>
         <div>
           <p className='text-xs font-semibold uppercase tracking-wide text-text-secondary'>
-            Selected week
+            Tuần đã chọn
           </p>
           <p className='mt-1 font-semibold text-text-primary'>
-            {new Intl.DateTimeFormat('en', {
+            {new Intl.DateTimeFormat('vi-VN', {
               month: 'short',
               day: 'numeric',
               year: 'numeric',
             }).format(parseDateKey(weekStart))}{' '}
             –{' '}
-            {new Intl.DateTimeFormat('en', {
+            {new Intl.DateTimeFormat('vi-VN', {
               month: 'short',
               day: 'numeric',
               year: 'numeric',
             }).format(parseDateKey(weekEnd))}
           </p>
           <p className='mt-1 text-xs text-text-secondary'>
-            Monday through Sunday
+            Từ Thứ Hai đến Chủ Nhật
           </p>
         </div>
         <div className='flex gap-2'>
@@ -335,14 +432,14 @@ const WorkSchedule = () => {
             onClick={() => changeWeek(-1)}
             className='btn-secondary'
           >
-            Previous week
+            Tuần trước
           </button>
           <button
             type='button'
             onClick={() => changeWeek(1)}
             className='btn-secondary'
           >
-            Next week
+            Tuần sau
           </button>
         </div>
       </section>
@@ -355,14 +452,14 @@ const WorkSchedule = () => {
             onClick={() => void retryLoad()}
             className='ml-2 font-semibold underline'
           >
-            Retry
+            Thử lại
           </button>
         </p>
       )}
 
       {loading ? (
         <p role='status' className='py-12 text-center text-text-secondary'>
-          Loading weekly schedule…
+          Đang tải lịch làm việc tuần…
         </p>
       ) : role === 'MANAGER' ? (
         <ManagerScheduleView
@@ -384,11 +481,24 @@ const WorkSchedule = () => {
           onPublish={handlePublish}
         />
       ) : (
-        <EmployeeScheduleView
-          days={weekDays}
-          shifts={savedShifts}
-          isPublished={published}
-        />
+        <>
+          <EmployeeScheduleView
+            days={weekDays}
+            shifts={savedShifts}
+            isPublished={published}
+            onRequestExchange={handleCreateExchange}
+            exchangeActionPending={exchangeActionPending}
+          />
+          <ShiftExchangePanel
+            exchanges={exchangeRequests}
+            loading={exchangeLoading}
+            error={exchangeLoadError}
+            actionError={exchangeActionError}
+            actionPending={exchangeActionPending}
+            onVolunteer={handleVolunteer}
+            onDecision={handleExchangeDecision}
+          />
+        </>
       )}
     </div>
   )

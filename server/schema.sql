@@ -209,18 +209,27 @@ CREATE TABLE IF NOT EXISTS SHIFT_SWITCHES (
     switch_id INT NOT NULL AUTO_INCREMENT,
     shift_id INT NOT NULL,
     requester_id INT NOT NULL,
-    replacement_id INT NOT NULL,
+    replacement_id INT NULL,
     start_time DATETIME NOT NULL,
     end_time DATETIME NOT NULL,
+    original_start_time TIME NOT NULL,
+    original_end_time TIME NOT NULL,
+    replacement_start_time DATETIME NULL,
+    replacement_end_time DATETIME NULL,
+    requester_confirmed_at DATETIME NULL,
+    replacement_confirmed_at DATETIME NULL,
     reason TEXT,
     -- Agreed clarification: PENDING / ACCEPTED / REJECTED / CANCELLED
     status ENUM('PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED')
         NOT NULL DEFAULT 'PENDING',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (switch_id),
-    KEY idx_shift_switches_shift (shift_id),
-    KEY idx_shift_switches_requester (requester_id),
+    KEY idx_shift_switches_shift (shift_id, status),
+    KEY idx_shift_switches_requester (requester_id, status),
     KEY idx_shift_switches_replacement (replacement_id),
+    KEY idx_shift_switches_interval (status, start_time, end_time),
     CONSTRAINT fk_shift_switches_shift
         FOREIGN KEY (shift_id) REFERENCES SHIFTS(shift_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
@@ -229,9 +238,33 @@ CREATE TABLE IF NOT EXISTS SHIFT_SWITCHES (
         ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT fk_shift_switches_replacement
         FOREIGN KEY (replacement_id) REFERENCES EMPLOYEES(employee_id)
-        ON UPDATE CASCADE ON DELETE RESTRICT,
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
     CONSTRAINT chk_shift_switch_time_order
-        CHECK (end_time > start_time)
+        CHECK (end_time > start_time),
+    CONSTRAINT chk_shift_switch_original_time_order
+        CHECK (original_end_time > original_start_time),
+    CONSTRAINT chk_shift_switch_replacement_interval
+        CHECK (
+            (
+                replacement_id IS NULL
+                AND replacement_start_time IS NULL
+                AND replacement_end_time IS NULL
+            )
+            OR (
+                replacement_id IS NOT NULL
+                AND replacement_start_time IS NOT NULL
+                AND replacement_end_time IS NOT NULL
+                AND replacement_end_time > replacement_start_time
+            )
+        ),
+    CONSTRAINT chk_shift_switch_accepted_confirmations
+        CHECK (
+            status <> 'ACCEPTED'
+            OR (
+                requester_confirmed_at IS NOT NULL
+                AND replacement_confirmed_at IS NOT NULL
+            )
+        )
 ) ENGINE=InnoDB;
 
 -- 8. PAYROLLS
@@ -401,3 +434,10 @@ BEGIN
 END$$
 
 DELIMITER ;
+
+-- Migration runner metadata. Application data migrations are under migrations/.
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version VARCHAR(255) NOT NULL,
+    applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (version)
+) ENGINE=InnoDB;

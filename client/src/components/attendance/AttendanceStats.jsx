@@ -1,7 +1,7 @@
 import { AlertCircleIcon, CalendarIcon, ClockIcon } from 'lucide-react'
 
 const formatMinutes = (minutes) =>
-  `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`
 
 const parseDateTime = (value) => {
   if (typeof value !== 'string' || value.trim() === '') return null
@@ -40,13 +40,13 @@ const AttendanceStats = ({ history }) => {
   )
   const stats = [
     {
-      label: 'Completed sessions',
+      label: 'Phiên chấm công đã hoàn tất',
       value: completedSessions,
       icon: CalendarIcon,
     },
-    { label: 'Open sessions', value: openSessions, icon: AlertCircleIcon },
+    { label: 'Phiên chấm công đang mở', value: openSessions, icon: AlertCircleIcon },
     {
-      label: 'Recorded working time',
+      label: 'Thời gian làm việc đã ghi nhận',
       value: formatMinutes(recordedMinutes),
       icon: ClockIcon,
     },

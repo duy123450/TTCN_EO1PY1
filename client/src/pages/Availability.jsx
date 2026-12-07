@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import api from '../api/axios'
+import { getUserFacingApiError } from '../utils/uiText'
 import AvailabilityForm from '../components/availability/AvailabilityForm'
 import AvailabilityOverview from '../components/availability/AvailabilityOverview'
 
 const DAY_NAMES = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+  'Chủ Nhật',
 ]
 
 const toDateKey = (date) => {
@@ -40,10 +41,10 @@ const addDays = (date, days) => {
 }
 
 const formatDate = (date) =>
-  new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(date)
+  new Intl.DateTimeFormat('vi-VN', { month: 'short', day: 'numeric' }).format(date)
 
 const getApiErrorMessage = (error, fallback) =>
-  error?.response?.data?.message || error.message || fallback
+  getUserFacingApiError(error, fallback)
 
 const isAvailabilityLocked = (value) => value === true || Number(value) === 1
 
@@ -110,7 +111,7 @@ const Availability = () => {
           setLoadError(
             getApiErrorMessage(
               error,
-              'Unable to load availability. Please try again.',
+              'Không thể tải thông tin thời gian có thể làm. Vui lòng thử lại.',
             ),
           )
         }
@@ -174,7 +175,7 @@ const Availability = () => {
       setSaveError(
         getApiErrorMessage(
           error,
-          'Unable to save availability. Please try again.',
+          'Không thể lưu thời gian có thể làm. Vui lòng thử lại.',
         ),
       )
       return false
@@ -186,7 +187,7 @@ const Availability = () => {
   if (role !== 'MANAGER' && role !== 'EMPLOYEE') {
     return (
       <p className='py-12 text-center text-text-secondary'>
-        Availability is unavailable for this role.
+        Thông tin thời gian có thể làm không khả dụng cho vai trò này.
       </p>
     )
   }
@@ -195,23 +196,23 @@ const Availability = () => {
     <div className='animate-fade-in space-y-6'>
       <header className='page-header'>
         <h1 className='page-title'>
-          {isManager ? 'Employee Availability' : 'My Availability'}
+          {isManager ? 'Thời gian có thể làm của nhân viên' : 'Thời gian có thể làm của tôi'}
         </h1>
         <p className='page-subtitle'>
           {isManager
-            ? 'Review employee availability when preparing the weekly work schedule.'
-            : 'Set the times you are available to work for the selected week.'}
+            ? 'Xem thời gian có thể làm của nhân viên khi chuẩn bị lịch làm việc tuần.'
+            : 'Đăng ký khung giờ bạn có thể làm trong tuần đã chọn.'}
         </p>
       </header>
 
       <section className='flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between'>
         <div>
           <p className='text-xs font-semibold uppercase tracking-wide text-text-secondary'>
-            Week of
+            Tuần bắt đầu
           </p>
           <p className='mt-1 font-semibold text-text-primary'>{weekLabel}</p>
           <p className='mt-1 text-xs text-text-secondary'>
-            Monday, {formatDate(parseDateKey(weekStart))} – Sunday,{' '}
+            Thứ Hai, {formatDate(parseDateKey(weekStart))} – Chủ Nhật,{' '}
             {formatDate(parseDateKey(weekEnd))}
           </p>
         </div>
@@ -221,22 +222,22 @@ const Availability = () => {
             onClick={() => changeWeek(-1)}
             className='btn-secondary'
           >
-            Previous week
+            Tuần trước
           </button>
           <button
             type='button'
             onClick={() => changeWeek(1)}
             className='btn-secondary'
           >
-            Next week
+            Tuần sau
           </button>
         </div>
       </section>
 
       {isManager && (
         <p className='rounded-lg border border-gold/30 bg-gold-light/40 px-4 py-3 text-sm text-text-secondary'>
-          Employee availability becomes read-only after this week’s schedule is
-          published.
+          Thời gian có thể làm của nhân viên sẽ chuyển sang chỉ đọc sau khi lịch
+          tuần này được công bố.
         </p>
       )}
 
@@ -248,7 +249,7 @@ const Availability = () => {
             onClick={() => void retryLoad()}
             className='ml-2 font-semibold underline'
           >
-            Retry
+            Thử lại
           </button>
         </p>
       )}
@@ -260,7 +261,7 @@ const Availability = () => {
 
       {loading ? (
         <p role='status' className='py-12 text-center text-text-secondary'>
-          Loading availability…
+          Đang tải thời gian có thể làm…
         </p>
       ) : loadError ? null : isManager ? (
         <AvailabilityOverview

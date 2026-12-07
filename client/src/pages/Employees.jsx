@@ -4,6 +4,10 @@ import toast from 'react-hot-toast'
 import { Plus, Search, X } from 'lucide-react'
 import EmployeeCard from '../components/EmployeeCard'
 import EmployeeForm from '../components/EmployeeForm'
+import {
+  getEmployeeTypeLabel,
+  getUserFacingApiError,
+} from '../utils/uiText'
 
 const Employees = () => {
   const [employees, setEmployees] = useState([])
@@ -36,9 +40,10 @@ const Employees = () => {
       } catch (error) {
         if (active) {
           setLoadError(
-            error?.response?.data?.message ||
-              error.message ||
-              'Unable to load employees. Please try again.',
+            getUserFacingApiError(
+              error,
+              'Không thể tải danh sách nhân viên. Vui lòng thử lại.',
+            ),
           )
         }
       } finally {
@@ -84,12 +89,13 @@ const Employees = () => {
       setEmployees((currentEmployees) => [...currentEmployees, createdEmployee])
       setLoadError('')
       setShowCreateModel(false)
-      toast.success('Employee created successfully.')
+      toast.success('Tạo nhân viên thành công.')
     } catch (error) {
       toast.error(
-        error?.response?.data?.message ||
-          error.message ||
-          'Unable to create employee. Please try again.',
+        getUserFacingApiError(
+          error,
+          'Không thể tạo nhân viên. Vui lòng thử lại.',
+        ),
       )
     }
   }
@@ -114,12 +120,13 @@ const Employees = () => {
         ),
       )
       setEditEmp(null)
-      toast.success('Employee updated successfully.')
+      toast.success('Cập nhật thông tin nhân viên thành công.')
     } catch (error) {
       toast.error(
-        error?.response?.data?.message ||
-          error.message ||
-          'Unable to update employee. Please try again.',
+        getUserFacingApiError(
+          error,
+          'Không thể cập nhật nhân viên. Vui lòng thử lại.',
+        ),
       )
     }
   }
@@ -129,9 +136,9 @@ const Employees = () => {
       return
     }
 
-    const employeeName = employee.full_name || 'this employee'
+    const employeeName = employee.full_name || 'nhân viên này'
     const confirmed = window.confirm(
-      `Delete ${employeeName}? This will deactivate the employee account and mark the employee as RESIGNED. The employee record will not be physically deleted.`,
+      `Bạn có chắc muốn cho ${employeeName} nghỉ việc không? Tài khoản sẽ bị vô hiệu hóa và trạng thái nhân viên được chuyển thành đã nghỉ việc. Hồ sơ sẽ không bị xóa khỏi hệ thống.`,
     )
     if (!confirmed) {
       return
@@ -155,12 +162,13 @@ const Employees = () => {
             : currentEmployee,
         ),
       )
-      toast.success('Employee marked as resigned.')
+      toast.success('Đã cập nhật nhân viên sang trạng thái nghỉ việc.')
     } catch (error) {
       toast.error(
-        error?.response?.data?.message ||
-          error.message ||
-          'Unable to delete employee. Please try again.',
+        getUserFacingApiError(
+          error,
+          'Không thể cập nhật trạng thái nhân viên. Vui lòng thử lại.',
+        ),
       )
     } finally {
       deleteInProgressRef.current = false
@@ -183,13 +191,13 @@ const Employees = () => {
       return
     }
 
-    const action = nextStatus === 'LOCKED' ? 'Lock' : 'Unlock'
+    const action = nextStatus === 'LOCKED' ? 'Khóa' : 'Mở khóa'
     const detail =
       nextStatus === 'LOCKED'
-        ? 'Access will be blocked immediately and all existing sessions will be revoked.'
-        : 'The employee must log in again; previous sessions will not be restored.'
+        ? 'Quyền truy cập sẽ bị chặn ngay lập tức và tất cả phiên đăng nhập hiện tại sẽ bị thu hồi.'
+        : 'Nhân viên cần đăng nhập lại; các phiên đăng nhập trước đó sẽ không được khôi phục.'
     const confirmed = window.confirm(
-      `${action} ${employee.full_name || 'this employee'}'s account? ${detail}`,
+      `Bạn có chắc muốn ${action.toLowerCase()} tài khoản của ${employee.full_name || 'nhân viên này'} không? ${detail}`,
     )
     if (!confirmed) {
       return
@@ -206,7 +214,7 @@ const Employees = () => {
       const updatedAccount = response?.data?.data
 
       if (updatedAccount?.account_status !== nextStatus) {
-        throw new Error('The server did not return the updated account status.')
+        throw new Error('Máy chủ không trả về trạng thái tài khoản đã cập nhật.')
       }
 
       setEmployees((currentEmployees) =>
@@ -218,14 +226,15 @@ const Employees = () => {
       )
       toast.success(
         nextStatus === 'LOCKED'
-          ? 'Employee account locked.'
-          : 'Employee account unlocked. The employee must log in again.',
+          ? 'Đã khóa tài khoản nhân viên.'
+          : 'Đã mở khóa tài khoản nhân viên. Nhân viên cần đăng nhập lại.',
       )
     } catch (error) {
       toast.error(
-        error?.response?.data?.message ||
-          error.message ||
-          'Unable to update the employee account. Please try again.',
+        getUserFacingApiError(
+          error,
+          'Không thể cập nhật tài khoản nhân viên. Vui lòng thử lại.',
+        ),
       )
     } finally {
       accountStatusInProgressRef.current = false
@@ -238,14 +247,14 @@ const Employees = () => {
       {/* Header */}
       <div className='flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8'>
         <div>
-          <h1 className='page-title'>Employees</h1>
-          <p className='page-subtitle'>Manage your team members</p>
+          <h1 className='page-title'>Nhân viên</h1>
+          <p className='page-subtitle'>Quản lý nhân viên trong cửa hàng</p>
         </div>
         <button
           onClick={() => setShowCreateModel(true)}
           className='btn-primary flex items-center gap-2 w-full sm:w-auto justify-center'
         >
-          <Plus size={16} /> Add employee
+          <Plus size={16} /> Thêm nhân viên
         </button>
       </div>
       {/* Search bar */}
@@ -253,7 +262,7 @@ const Employees = () => {
         <div className='relative flex-1'>
           <Search className='absolute left-3.5 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4' />
           <input
-            placeholder='Search employees...'
+            placeholder='Tìm nhân viên...'
             className='w-full pl-10!'
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -263,9 +272,9 @@ const Employees = () => {
           onChange={(e) => setSelectedType(e.target.value)}
           className='max-w-40'
         >
-          <option value=''>All employee types</option>
-          <option value='PART_TIME'>Part time</option>
-          <option value='FULL_TIME'>Full time</option>
+          <option value=''>Tất cả loại nhân viên</option>
+          <option value='PART_TIME'>{getEmployeeTypeLabel('PART_TIME')}</option>
+          <option value='FULL_TIME'>{getEmployeeTypeLabel('FULL_TIME')}</option>
         </select>
       </div>
       {/* Employee cards */}
@@ -275,13 +284,13 @@ const Employees = () => {
         </div>
       ) : loadError ? (
         <p role='alert' className='py-8 text-center text-rose-700'>
-          Unable to load employees: {loadError}
+          Không thể tải danh sách nhân viên: {loadError}
         </p>
       ) : (
         <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5'>
           {filtered.length === 0 ? (
             <p className='col-span-full text-center py-16 text-text-secondary bg-surface rounded-2xl border border-dashed border-border'>
-              No Employees Found
+              Không tìm thấy nhân viên
             </p>
           ) : (
             filtered.map((emp) => (
@@ -314,14 +323,15 @@ const Employees = () => {
             <div className='flex items-center justify-between p-6 pb-0'>
               <div>
                 <h2 className='text-lg font-semibold text-slate-900'>
-                  Add New Employee
+                  Thêm nhân viên mới
                 </h2>
                 <p className='text-sm text-slate-500 mt-0.5'>
-                  Create a user account and employee profile
+                  Tạo tài khoản người dùng và hồ sơ nhân viên
                 </p>
               </div>
               <button
                 onClick={() => setShowCreateModel(false)}
+                aria-label='Đóng biểu mẫu thêm nhân viên'
                 className='p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-400 hover:text-slate-600'
               >
                 <X className='w-5 h-5' />
@@ -349,14 +359,15 @@ const Employees = () => {
             <div className='flex items-center justify-between p-6 pb-0'>
               <div>
                 <h2 className='text-lg font-semibold text-slate-900'>
-                  Edit Employee
+                  Chỉnh sửa nhân viên
                 </h2>
                 <p className='text-sm text-slate-500 mt-0.5'>
-                  Update employee details
+                  Cập nhật thông tin nhân viên
                 </p>
               </div>
               <button
                 onClick={() => setEditEmp(null)}
+                aria-label='Đóng biểu mẫu chỉnh sửa nhân viên'
                 className='p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-400 hover:text-slate-600'
               >
                 <X className='w-5 h-5' />

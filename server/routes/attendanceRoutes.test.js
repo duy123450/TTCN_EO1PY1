@@ -71,6 +71,39 @@ test('attendance routes require authentication', async (t) => {
     })
 })
 
+test('attendance hours aggregation is available only to managers', async (t) => {
+    const baseUrl = await startTestServer(t)
+    const path =
+        `${baseUrl}/api/attendance/hours-summary` +
+        '?start_date=2026-03-01&end_date=2026-03-31'
+    const managerResponse = await fetch(path, {
+        headers: { Authorization: `Bearer ${makeToken('MANAGER')}` },
+    })
+    assert.equal(managerResponse.status, 200)
+    assert.deepEqual((await managerResponse.json()).data.employees, [])
+
+    for (const role of ['EMPLOYEE', 'ADMIN']) {
+        const response = await fetch(path, {
+            headers: { Authorization: `Bearer ${makeToken(role)}` },
+        })
+        assert.equal(response.status, 403)
+        assert.deepEqual(await response.json(), {
+            success: false,
+            message: 'Insufficient permissions',
+        })
+    }
+
+    const invalidPeriod = await fetch(
+        `${baseUrl}/api/attendance/hours-summary?start_date=2026-03-31&end_date=2026-03-01`,
+        { headers: { Authorization: `Bearer ${makeToken('MANAGER')}` } },
+    )
+    assert.equal(invalidPeriod.status, 400)
+    assert.deepEqual(await invalidPeriod.json(), {
+        success: false,
+        message: 'Invalid attendance hours period',
+    })
+})
+
 test('manager cannot call employee-only check-in and check-out routes', async (t) => {
     const token = makeToken('MANAGER')
     const baseUrl = await startTestServer(t)

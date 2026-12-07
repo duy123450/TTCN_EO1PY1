@@ -15,20 +15,22 @@ const Layout = () => {
         <Sidebar role={visibleRole} />
         <main className='flex-1 overflow-y-auto'>
           <div className='p-4 pt-16 sm:p-6 sm:pt-6 lg:p-8 max-w-400 mx-auto'>
-            <div className='mb-4 flex justify-end'>
-              <label className='flex items-center gap-2 text-xs text-text-secondary'>
-                Preview role
-                <select
-                  aria-label='Preview role'
-                  value={previewRole}
-                  onChange={(event) => setPreviewRole(event.target.value)}
-                  className='w-auto'
-                >
-                  <option value='MANAGER'>Manager</option>
-                  <option value='EMPLOYEE'>Employee</option>
-                </select>
-              </label>
-            </div>
+            {user?.role !== 'ADMIN' && (
+              <div className='mb-4 flex justify-end'>
+                <label className='flex items-center gap-2 text-xs text-text-secondary'>
+                  Xem trước với vai trò
+                  <select
+                    aria-label='Xem trước với vai trò'
+                    value={previewRole}
+                    onChange={(event) => setPreviewRole(event.target.value)}
+                    className='w-auto'
+                  >
+                    <option value='MANAGER'>Quản lý</option>
+                    <option value='EMPLOYEE'>Nhân viên</option>
+                  </select>
+                </label>
+              </div>
+            )}
             <Outlet context={{ role: visibleRole }} />
           </div>
         </main>

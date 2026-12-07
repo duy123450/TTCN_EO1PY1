@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { getStatusLabel } from '../../utils/uiText'
 
 const parseDateTime = (value) => {
   if (typeof value !== 'string' || value.trim() === '') return null
@@ -16,7 +17,7 @@ const parseDateTime = (value) => {
 const formatDate = (value) => {
   const date = parseDateTime(value)
   return date
-    ? new Intl.DateTimeFormat('en-US', {
+    ? new Intl.DateTimeFormat('vi-VN', {
         timeZone: 'Asia/Ho_Chi_Minh',
         month: 'short',
         day: 'numeric',
@@ -28,7 +29,7 @@ const formatDate = (value) => {
 const formatDateTime = (value) => {
   const date = parseDateTime(value)
   return date
-    ? new Intl.DateTimeFormat('en-US', {
+    ? new Intl.DateTimeFormat('vi-VN', {
         timeZone: 'Asia/Ho_Chi_Minh',
         dateStyle: 'medium',
         timeStyle: 'short',
@@ -41,7 +42,7 @@ const formatShiftTime = (value) => {
   const match = value.match(/^([01]\d|2[0-3]):([0-5]\d)/)
   if (!match) return '—'
   const date = new Date(2000, 0, 1, Number(match[1]), Number(match[2]))
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('vi-VN', {
     hour: 'numeric',
     minute: '2-digit',
   }).format(date)
@@ -71,7 +72,7 @@ const ManagerAttendanceView = ({
 
   const applyFilters = () => {
     if (startDate && endDate && startDate > endDate) {
-      setRangeError('The start date must not be after the end date.')
+      setRangeError('Ngày bắt đầu không được sau ngày kết thúc.')
       return
     }
     setRangeError('')
@@ -81,20 +82,20 @@ const ManagerAttendanceView = ({
   return (
     <div className='animate-fade-in space-y-6'>
       <header className='page-header'>
-        <h1 className='page-title'>Attendance</h1>
+        <h1 className='page-title'>Chấm công</h1>
         <p className='page-subtitle'>
-          Review attendance records across the store.
+          Xem bản ghi chấm công trong cửa hàng.
         </p>
       </header>
 
       <section className='card flex flex-col gap-4 p-4 sm:flex-row sm:items-end'>
         <label className='flex flex-col gap-1 text-sm text-text-secondary'>
-          Employee
+          Nhân viên
           <select
             value={employeeId}
             onChange={(event) => setEmployeeId(event.target.value)}
           >
-            <option value=''>All employees</option>
+            <option value=''>Tất cả nhân viên</option>
             {employees.map((employee) => (
               <option
                 key={employee.employee_id}
@@ -106,7 +107,7 @@ const ManagerAttendanceView = ({
           </select>
         </label>
         <label className='flex flex-col gap-1 text-sm text-text-secondary'>
-          From
+          Từ ngày
           <input
             type='date'
             value={startDate}
@@ -114,7 +115,7 @@ const ManagerAttendanceView = ({
           />
         </label>
         <label className='flex flex-col gap-1 text-sm text-text-secondary'>
-          Through
+          Đến ngày
           <input
             type='date'
             value={endDate}
@@ -127,10 +128,10 @@ const ManagerAttendanceView = ({
           disabled={loading}
           onClick={applyFilters}
         >
-          Apply filters
+          Áp dụng bộ lọc
         </button>
         <p className='text-sm text-text-secondary'>
-          {attendanceRecords.length} record{attendanceRecords.length === 1 ? '' : 's'}
+          {attendanceRecords.length} bản ghi
         </p>
       </section>
 
@@ -148,20 +149,20 @@ const ManagerAttendanceView = ({
           <table className='table-modern min-w-[980px]'>
             <thead>
               <tr>
-                <th>Employee</th>
-                <th>Date</th>
-                <th>Shift</th>
-                <th>Check in</th>
-                <th>Check out</th>
-                <th>Working time</th>
-                <th>Attendance information</th>
+                <th>Nhân viên</th>
+                <th>Ngày</th>
+                <th>Ca làm</th>
+                <th>Giờ vào</th>
+                <th>Giờ ra</th>
+                <th>Thời gian làm việc</th>
+                <th>Thông tin chấm công</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
                   <td colSpan={7} className='py-12 text-center text-text-secondary'>
-                    Loading attendance...
+                    Đang tải dữ liệu chấm công...
                   </td>
                 </tr>
               ) : error ? (
@@ -173,7 +174,7 @@ const ManagerAttendanceView = ({
               ) : attendanceRecords.length === 0 ? (
                 <tr>
                   <td colSpan={7} className='py-12 text-center text-text-secondary'>
-                    No attendance records found.
+                    Không tìm thấy bản ghi chấm công.
                   </td>
                 </tr>
               ) : (
@@ -186,13 +187,13 @@ const ManagerAttendanceView = ({
                     typeof record.working_minutes === 'number' &&
                     Number.isFinite(record.working_minutes) &&
                     record.working_minutes >= 0
-                      ? `${Math.floor(record.working_minutes / 60)}h ${record.working_minutes % 60}m`
+                      ? `${Math.floor(record.working_minutes / 60)} giờ ${record.working_minutes % 60} phút`
                       : '—'
 
                   return (
                     <tr key={record.attendance_id}>
                       <td className='font-medium text-text-primary'>
-                        {employee?.full_name ?? `Employee #${record.employee_id}`}
+                        {employee?.full_name ?? `Nhân viên #${record.employee_id}`}
                       </td>
                       <td className='whitespace-nowrap text-text-secondary'>
                         {formatDate(record.check_in ?? shift?.work_date)}
@@ -203,20 +204,20 @@ const ManagerAttendanceView = ({
                           : `#${record.shift_id}`}
                       </td>
                       <td className='whitespace-nowrap text-text-secondary'>
-                        {checkIn ? formatDateTime(record.check_in) : 'Missing check-in'}
+                        {checkIn ? formatDateTime(record.check_in) : 'Chưa chấm công vào'}
                       </td>
                       <td className='whitespace-nowrap text-text-secondary'>
                         {checkOut ? (
                           formatDateTime(record.check_out)
                         ) : (
-                          <span className='badge badge-warning'>Missing check-out</span>
+                          <span className='badge badge-warning'>Chưa chấm công ra</span>
                         )}
                       </td>
                       <td className='whitespace-nowrap text-text-secondary'>
                         {minutes}
                       </td>
                       <td className='text-text-secondary'>
-                        {record.attendance_status ?? 'Status not provided'}
+                        {getStatusLabel(record.attendance_status)}
                         {record.note ? ` · ${record.note}` : ''}
                       </td>
                     </tr>

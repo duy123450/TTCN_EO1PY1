@@ -18,29 +18,29 @@ export const validateLoginInput = ({ username, password }) => {
   const normalizedUsername = normalizeUsername(username)
 
   if (!normalizedUsername) {
-    return 'Username is required.'
+    return 'Vui lòng nhập tên đăng nhập.'
   }
 
   if (normalizedUsername.length > 50) {
-    return 'Username is too long.'
+    return 'Tên đăng nhập không được vượt quá 50 ký tự.'
   }
 
   if (typeof password !== 'string' || password.length === 0) {
-    return 'Password is required.'
+    return 'Vui lòng nhập mật khẩu.'
   }
 
   return ''
 }
 
-export const validateName = (value, fieldName = 'Name') => {
+export const validateName = (value, fieldName = 'Họ và tên') => {
   const normalized = normalizeText(value)
 
   if (!normalized) {
-    return `${fieldName} is required.`
+    return `Vui lòng nhập ${fieldName.toLowerCase()}.`
   }
 
   if (normalized.length > 100) {
-    return `${fieldName} is too long.`
+    return `${fieldName} không được vượt quá 100 ký tự.`
   }
 
   return ''
@@ -50,26 +50,26 @@ export const validatePhone = (value) => {
   const normalized = normalizeText(value)
 
   if (!normalized) {
-    return 'Phone number is required.'
+    return 'Vui lòng nhập số điện thoại.'
   }
 
   if (!/^(?:\+[0-9]{8,14}|[0-9]{8,15})$/.test(normalized)) {
-    return 'Phone number is invalid.'
+    return 'Số điện thoại không hợp lệ.'
   }
 
   return ''
 }
 
-export const validateDate = (value, fieldName = 'Date') => {
+export const validateDate = (value, fieldName = 'Ngày') => {
   const normalized = normalizeText(value)
 
   if (!normalized) {
-    return `${fieldName} is required.`
+    return `Vui lòng nhập ${fieldName.toLowerCase()}.`
   }
 
   const date = new Date(normalized)
   if (Number.isNaN(date.getTime())) {
-    return `${fieldName} is invalid.`
+    return `${fieldName} không hợp lệ.`
   }
 
   const dateParts = normalized.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/)
@@ -83,16 +83,16 @@ export const validateDate = (value, fieldName = 'Date') => {
       calendarDate.getUTCMonth() + 1 !== Number(month) ||
       calendarDate.getUTCDate() !== Number(day)
     ) {
-      return `${fieldName} is invalid.`
+      return `${fieldName} không hợp lệ.`
     }
   }
 
   return ''
 }
 
-export const validateEnum = (value, allowedValues, fieldName = 'Selection') => {
+export const validateEnum = (value, allowedValues, fieldName = 'Lựa chọn') => {
   if (!allowedValues.includes(value)) {
-    return `${fieldName} is invalid.`
+    return `${fieldName} không hợp lệ.`
   }
 
   return ''

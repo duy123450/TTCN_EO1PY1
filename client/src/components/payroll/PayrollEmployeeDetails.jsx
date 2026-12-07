@@ -1,4 +1,8 @@
 import PayrollWarnings from './PayrollWarnings'
+import {
+  getPayrollDisplayText,
+  getStatusLabel,
+} from '../../utils/uiText'
 
 const formatCurrency = (amount) =>
   typeof amount === 'number' && Number.isFinite(amount)
@@ -7,12 +11,12 @@ const formatCurrency = (amount) =>
         currency: 'VND',
         maximumFractionDigits: 0,
       }).format(amount)
-    : 'Unavailable'
+    : 'Không có dữ liệu'
 
 const formatHours = (minutes) =>
   typeof minutes === 'number' && Number.isFinite(minutes)
-    ? `${new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(minutes / 60)} hours`
-    : 'Unavailable'
+    ? `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(minutes / 60)} giờ`
+    : 'Không có dữ liệu'
 
 const PayrollEmployeeDetails = ({
   employee,
@@ -25,14 +29,14 @@ const PayrollEmployeeDetails = ({
       <div className='flex flex-col gap-2 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6'>
         <div>
           <h2 className='font-semibold text-text-primary'>
-            {employee.full_name} payroll breakdown
+            Chi tiết tiền lương của {employee.full_name}
           </h2>
           <p className='mt-1 text-sm text-text-secondary'>
             {employee.employee_type === 'PART_TIME'
-              ? 'Part-time'
+              ? 'Bán thời gian'
               : employee.employee_type === 'FULL_TIME'
-                ? 'Full-time'
-                : 'Employee type unavailable'}
+                ? 'Toàn thời gian'
+                : 'Chưa có loại nhân viên'}
           </p>
         </div>
         {employeePayroll && (
@@ -44,33 +48,37 @@ const PayrollEmployeeDetails = ({
         <div className='space-y-6 p-4 sm:p-6'>
           {employeePayroll.isProvisional && (
             <p className='rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950'>
-              This payroll result is provisional. Unavailable amounts are not
-              treated as zero and must not be used as finalized pay.
+              Kết quả tiền lương này là tạm tính. Các khoản chưa có dữ liệu
+              không được xem là bằng không và không dùng như mức lương chính thức.
             </p>
           )}
 
           <dl className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3'>
-            <Metric label='Attendance hours' value={formatHours(
-              employeePayroll.attendanceMinutes ??
-                employeePayroll.knownAttendanceMinutes,
-            )} note={
-              employeePayroll.attendanceMinutes == null &&
-              employeePayroll.knownAttendanceMinutes != null
-                ? 'Known records only; attendance data is incomplete'
-                : undefined
-            } />
             <Metric
-              label='Manager-confirmed overtime (all fetched approvals)'
+              label='Giờ chấm công'
+              value={formatHours(
+                employeePayroll.attendanceMinutes ??
+                  employeePayroll.knownAttendanceMinutes,
+              )}
+              note={
+                employeePayroll.attendanceMinutes == null &&
+                employeePayroll.knownAttendanceMinutes != null
+                  ? 'Chỉ gồm dữ liệu đã biết; dữ liệu chấm công chưa đầy đủ'
+                  : undefined
+              }
+            />
+            <Metric
+              label='Làm thêm giờ đã được quản lý xác nhận (toàn bộ yêu cầu đã tải)'
               value={
                 typeof employeePayroll.managerConfirmedOvertimeMinutes ===
                 'number'
-                  ? `${employeePayroll.managerConfirmedOvertimeMinutes} minutes`
-                  : 'Unavailable'
+                  ? `${employeePayroll.managerConfirmedOvertimeMinutes} phút`
+                  : 'Không có dữ liệu'
               }
-              note='Duration only; not allocated to this payroll month or pay.'
+              note='Chỉ thể hiện thời lượng; chưa phân bổ vào tháng tính lương hoặc tiền lương.'
             />
             <Metric
-              label='Approved additional overtime'
+              label='Làm thêm giờ bổ sung đã duyệt'
               value={formatHours(
                 employeePayroll.approvedAdditionalOvertimeMinutes ??
                   employeePayroll.knownApprovedAdditionalOvertimeMinutes,
@@ -78,56 +86,56 @@ const PayrollEmployeeDetails = ({
               note={
                 employeePayroll.approvedAdditionalOvertimeMinutes == null &&
                 employeePayroll.knownApprovedAdditionalOvertimeMinutes != null
-                  ? 'Known records only; overtime data is incomplete'
+                  ? 'Chỉ gồm dữ liệu đã biết; dữ liệu làm thêm giờ chưa đầy đủ'
                   : undefined
               }
             />
             <Metric
-              label='Attendance pay including holiday premiums'
+              label='Lương chấm công, bao gồm phụ cấp ngày lễ'
               value={formatCurrency(employeePayroll.hourlyAttendancePay)}
             />
             <Metric
-              label='Approved overtime pay including premiums'
+              label='Lương làm thêm đã duyệt, bao gồm phụ cấp'
               value={formatCurrency(
                 employeePayroll.approvedAdditionalOvertimePay,
               )}
             />
             <Metric
-              label='Probation-rate pay'
+              label='Lương theo mức thử việc'
               value={formatCurrency(employeePayroll.probationPay)}
             />
             <Metric
-              label='Official-rate pay'
+              label='Lương theo mức chính thức'
               value={formatCurrency(employeePayroll.officialRatePay)}
             />
             <Metric
-              label='Responsibility bonus'
+              label='Thưởng trách nhiệm'
               value={formatCurrency(employeePayroll.responsibilityBonus.amount)}
               note={employeePayroll.responsibilityBonus.eligible == null
-                ? 'Eligibility unavailable'
+                ? 'Chưa có thông tin điều kiện'
                 : employeePayroll.responsibilityBonus.eligible
-                  ? 'Eligible'
-                  : 'Not eligible'}
+                  ? 'Đủ điều kiện'
+                  : 'Không đủ điều kiện'}
             />
             <Metric
-              label='KPI bonus'
+              label='Thưởng KPI'
               value={formatCurrency(employeePayroll.kpiBonus.amount)}
-              note='This employee’s share only'
+              note='Chỉ gồm phần của nhân viên này'
             />
             <Metric
-              label='Gross before deductions'
+              label='Tổng lương trước khấu trừ'
               value={formatCurrency(
                 employeePayroll.grossAmountBeforeDeductions,
               )}
             />
             <Metric
-              label='Approved deductions'
+              label='Khoản khấu trừ đã duyệt'
               value={formatCurrency(
                 employeePayroll.totalApprovedDeductions,
               )}
             />
             <Metric
-              label='Final monthly payable'
+              label='Tổng thực nhận trong tháng'
               value={formatCurrency(employeePayroll.finalPayableAmount)}
               emphasis
             />
@@ -136,16 +144,18 @@ const PayrollEmployeeDetails = ({
           <div className='grid grid-cols-1 gap-6 lg:grid-cols-2'>
             <section>
               <h3 className='font-semibold text-text-primary'>
-                Responsibility bonus eligibility
+                Điều kiện nhận thưởng trách nhiệm
               </h3>
               <p className='mt-2 text-sm text-text-secondary'>
-                {employeePayroll.responsibilityBonus.reason}
+                {getPayrollDisplayText(
+                  employeePayroll.responsibilityBonus.reason,
+                )}
               </p>
             </section>
 
             <section>
               <h3 className='font-semibold text-text-primary'>
-                Approved deduction details
+                Chi tiết khoản khấu trừ đã duyệt
               </h3>
               {employeePayroll.approvedPenaltyDeductions.length > 0 ? (
                 <ul className='mt-2 divide-y divide-border'>
@@ -168,8 +178,8 @@ const PayrollEmployeeDetails = ({
               ) : (
                 <p className='mt-2 text-sm text-text-secondary'>
                   {employeePayroll.totalApprovedDeductions === 0
-                    ? 'No approved deductions recorded.'
-                    : 'No valid approved deduction details are available.'}
+                    ? 'Chưa ghi nhận khoản khấu trừ nào được duyệt.'
+                    : 'Chưa có chi tiết hợp lệ về khoản khấu trừ đã duyệt.'}
                 </p>
               )}
             </section>
@@ -177,8 +187,7 @@ const PayrollEmployeeDetails = ({
         </div>
       ) : (
         <p className='p-5 text-sm text-text-secondary'>
-          No monthly payroll result is available for this employee in the
-          selected period.
+          Không có kết quả tiền lương tháng của nhân viên này trong kỳ đã chọn.
         </p>
       )}
     </article>
@@ -186,34 +195,34 @@ const PayrollEmployeeDetails = ({
     {warnings.length > 0 && (
       <PayrollWarnings
         warnings={warnings}
-        title={`${employee.full_name} payroll warnings`}
+        title={`Cảnh báo tiền lương của ${employee.full_name}`}
       />
     )}
 
     {thirteenthMonthBonus && (
       <article className='card p-4 sm:p-5'>
         <h3 className='font-semibold text-text-primary'>
-          Separate 13th-month calculation
+          Tính riêng lương tháng 13
         </h3>
         <p className='mt-1 text-sm text-text-secondary'>
-          Evaluated for {thirteenthMonthBonus.year}; this separate payment is
-          not included in monthly payroll.
+          Tính cho năm {thirteenthMonthBonus.year}; khoản chi trả riêng này
+          không nằm trong bảng lương tháng.
         </p>
         <dl className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3'>
           <Metric
-            label='Status'
-            value={thirteenthMonthBonus.status}
+            label='Trạng thái'
+            value={getStatusLabel(thirteenthMonthBonus.status)}
           />
           <Metric
-            label='Seniority at Dec 31'
+            label='Thâm niên tính đến ngày 31 tháng 12'
             value={
               thirteenthMonthBonus.seniorityMonths == null
-                ? 'Unavailable'
-                : `${thirteenthMonthBonus.seniorityMonths} months`
+                ? 'Không có dữ liệu'
+                : `${thirteenthMonthBonus.seniorityMonths} tháng`
             }
           />
           <Metric
-            label='Separate rounded amount'
+            label='Khoản tiền riêng sau khi làm tròn'
             value={formatCurrency(thirteenthMonthBonus.roundedAmount)}
           />
         </dl>
@@ -221,7 +230,7 @@ const PayrollEmployeeDetails = ({
           <div className='mt-4'>
             <PayrollWarnings
               warnings={thirteenthMonthBonus.warnings}
-              title='13th-month calculation warnings'
+              title='Cảnh báo tính lương tháng 13'
             />
           </div>
         )}
@@ -254,7 +263,7 @@ const PayrollStatus = ({ employeePayroll }) => (
         : 'bg-emerald-50 text-emerald-800'
     }`}
   >
-    {employeePayroll.isProvisional ? 'Provisional' : 'Complete data'}
+    {employeePayroll.isProvisional ? 'Tạm tính' : 'Đủ dữ liệu'}
   </span>
 )
 

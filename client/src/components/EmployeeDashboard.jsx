@@ -13,30 +13,33 @@ const EmployeeDashboard = ({ data }) => {
     {
       icon: CalendarIcon,
       value: data.currentMonthAttendance,
-      title: 'Days Present',
-      subtitle: 'This month',
+      title: 'Ngày có mặt',
+      subtitle: 'Tháng này',
     },
     {
       icon: FileTextIcon,
       value: data.pendingLeaves,
-      title: 'Pending Leaves',
-      subtitle: 'Awaiting approval',
+      title: 'Đơn nghỉ phép đang chờ',
+      subtitle: 'Chờ phê duyệt',
     },
     {
       icon: DollarSignIcon,
       value: data.lastestPayslips
-        ? `$${data.lastestPayslips.netSalary?.toLocaleString()}`
-        : 'N/A',
-      title: 'Latest Payslip',
-      subtitle: 'Most recent payout',
+        ? `${new Intl.NumberFormat('vi-VN').format(data.lastestPayslips.netSalary)} ₫`
+        : 'Không có dữ liệu',
+      title: 'Phiếu lương gần nhất',
+      subtitle: 'Kỳ thanh toán mới nhất',
     },
   ]
   return (
     <div className='animate-fade-in'>
       <div className='page-header'>
-        <h1 className='page-title'>Welcome, {emp?.firstName}!</h1>
+        <h1 className='page-title'>
+          Xin chào, {emp?.firstName ?? emp?.full_name ?? 'Nhân viên'}!
+        </h1>
         <p className='page-subtitle'>
-          {emp?.position} - {emp?.department || 'No Department'}
+          {emp?.position && `${emp.position} · `}
+          {emp?.department || 'Chưa có phòng ban'}
         </p>
       </div>
       <div className='grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 mb-8'>
@@ -61,10 +64,10 @@ const EmployeeDashboard = ({ data }) => {
           to='/attendance'
           className='btn-primary text-center inline-flex items-center justify-center gap-2'
         >
-          Mark Attendance <ArrowRightIcon className='w-4 h-4' />
+          Chấm công <ArrowRightIcon className='w-4 h-4' />
         </Link>
         <Link to='/request' className='btn-secondary text-center'>
-          Apply for Leave
+          Gửi đơn nghỉ phép
         </Link>
       </div>
     </div>

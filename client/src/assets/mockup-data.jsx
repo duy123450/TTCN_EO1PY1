@@ -23,7 +23,7 @@ export const CRANE_TEA_POLICY = {
     probation_hourly_rate: 20000,
   },
   payroll: {
-    period: 'First day to last day of each month',
+    period: 'Từ ngày đầu tiên đến ngày cuối cùng của mỗi tháng',
     paymentDay: 5,
   },
   responsibilityBonus: {
@@ -40,7 +40,7 @@ export const CRANE_TEA_POLICY = {
   holidayMultipliers: {
     selectedPublicHolidays: 2,
     tet: 3,
-    tetDates: '29 Tet through mùng 3',
+    tetDates: 'Từ ngày 29 Tết đến mùng 3',
   },
   thirteenthMonthBonus: {
     eligibilityStartsAtMonths: 6,
@@ -89,7 +89,7 @@ export const dummyEmployeeData = [
   {
     employee_id: 1,
     user_id: 2,
-    full_name: 'Crane Tea Employee (Demo)',
+    full_name: 'Nhân viên Crane Tea (Bản mẫu)',
     phone: null,
     date_of_birth: null,
     employee_type: 'PART_TIME',
@@ -183,7 +183,7 @@ export const dummyRequestData = [
     request_type: 'LEAVE',
     start_time: '2026-11-14 08:00:00',
     end_time: '2026-11-14 14:00:00',
-    reason: 'Demo leave request',
+    reason: 'Yêu cầu nghỉ phép minh họa',
     status: 'PENDING',
     reviewed_by: null,
     reviewed_at: null,
@@ -195,7 +195,7 @@ export const dummyRequestData = [
     request_type: 'ATTENDANCE_CORRECTION',
     start_time: '2026-11-11 08:00:00',
     end_time: '2026-11-11 08:02:00',
-    reason: 'Demo attendance correction request',
+    reason: 'Yêu cầu điều chỉnh chấm công minh họa',
     status: 'PENDING',
     reviewed_by: null,
     reviewed_at: null,
@@ -216,7 +216,7 @@ export const dummyShiftSwitchData = [
     replacement_id: null,
     start_time: '2026-11-11 08:00:00',
     end_time: '2026-11-11 11:00:00',
-    reason: 'Demo request to find a replacement for part of the shift',
+    reason: 'Yêu cầu tìm người nhận thay một phần ca làm minh họa',
     status: null,
     created_at: '2026-11-09 09:00:00',
   },
@@ -251,10 +251,10 @@ export const dummyPayrollDetailsData = [
   {
     detail_id: 1,
     payroll_id: 1,
-    item_name: 'Hourly wage',
+    item_name: 'Lương theo giờ',
     item_type: 'INCOME',
     amount: 2392000,
-    description: 'Illustrative amount only; calculated from recorded working time and the applicable hourly rate.',
+    description: 'Khoản tiền minh họa, được tính từ thời gian làm việc đã ghi nhận và mức lương theo giờ áp dụng.',
   },
 ]
 
@@ -314,7 +314,7 @@ export const dummyActivityLogData = [
 export const dummyProfileData = {
   user_id: 2,
   username: 'employee.demo',
-  full_name: 'Crane Tea Employee (Demo)',
+  full_name: 'Nhân viên Crane Tea (Bản mẫu)',
 }
 
 export const dummyManagerDashboardData = {
@@ -344,7 +344,7 @@ export function getWorkingHoursDisplay(record) {
   if (minutes != null) {
     const hours = Math.floor(minutes / 60)
     const remainingMinutes = minutes % 60
-    return `${hours}h ${remainingMinutes}m`
+    return `${hours} giờ ${remainingMinutes} phút`
   }
 
   if (record.check_in && !record.check_out) {
@@ -352,7 +352,7 @@ export function getWorkingHoursDisplay(record) {
       0,
       Math.floor((Date.now() - new Date(record.check_in).getTime()) / 60000),
     )
-    return `${Math.floor(elapsedMinutes / 60)}h ${elapsedMinutes % 60}m (ongoing)`
+    return `${Math.floor(elapsedMinutes / 60)} giờ ${elapsedMinutes % 60} phút (đang diễn ra)`
   }
 
   return '—'
@@ -360,7 +360,7 @@ export function getWorkingHoursDisplay(record) {
 
 export function getDayTypeDisplay(record) {
   if (record.check_in && !record.check_out) {
-    return { label: 'In Progress', className: '' }
+    return { label: 'Đang thực hiện', className: '' }
   }
 
   if (record.working_minutes != null) {

@@ -11,9 +11,10 @@ import AttendanceStats from '../components/attendance/AttendanceStats'
 import CheckInButton from '../components/attendance/CheckInButton'
 import ManagerAttendanceView from '../components/attendance/ManagerAttendanceView'
 import ApplyRequestModal from '../components/leave/ApplyRequestModal'
+import { getUserFacingApiError } from '../utils/uiText'
 
 const getVietnamDateKey = (date = new Date()) => {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = new Intl.DateTimeFormat('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
     year: 'numeric',
     month: '2-digit',
@@ -48,9 +49,7 @@ const getRecordDateKey = (value) => {
 }
 
 const getApiErrorMessage = (error, fallback) =>
-  error?.response?.data?.message ||
-  error.message ||
-  fallback
+  getUserFacingApiError(error, fallback)
 
 const getCurrentWeek = () => getVietnamWeek(getVietnamDateKey())
 
@@ -98,7 +97,7 @@ const Attendance = () => {
         ...(endDate ? { end_date: endDate } : {}),
       })
       if (!query.success) {
-        setLoadError(query.error.issues[0]?.message || 'Invalid attendance filters.')
+        setLoadError(query.error.issues[0]?.message || 'Bộ lọc chấm công không hợp lệ.')
         setLoading(false)
         return
       }
@@ -125,7 +124,7 @@ const Attendance = () => {
         )
       } catch (error) {
         setLoadError(
-          getApiErrorMessage(error, 'Unable to load attendance. Please try again.'),
+          getApiErrorMessage(error, 'Không thể tải dữ liệu chấm công. Vui lòng thử lại.'),
         )
       } finally {
         setLoading(false)
@@ -145,7 +144,7 @@ const Attendance = () => {
         ...(employeeId ? { employee_id: employeeId } : {}),
       })
       if (!query.success) {
-        setLoadError(query.error.issues[0]?.message || 'Invalid attendance filters.')
+        setLoadError(query.error.issues[0]?.message || 'Bộ lọc chấm công không hợp lệ.')
         setLoading(false)
         return
       }
@@ -227,7 +226,7 @@ const Attendance = () => {
         setManagerShifts([...shiftsById.values()])
       } catch (error) {
         setLoadError(
-          getApiErrorMessage(error, 'Unable to load attendance. Please try again.'),
+          getApiErrorMessage(error, 'Không thể tải dữ liệu chấm công. Vui lòng thử lại.'),
         )
       } finally {
         setLoading(false)
@@ -262,7 +261,7 @@ const Attendance = () => {
     if (!validation.success) {
       return {
         ok: false,
-        message: validation.error.issues[0]?.message || 'Invalid shift.',
+        message: validation.error.issues[0]?.message || 'Ca làm không hợp lệ.',
       }
     }
 
@@ -270,11 +269,11 @@ const Attendance = () => {
     try {
       await api.post('/attendance/check-in', validation.data)
       await loadEmployeeAttendance(employeeStartDate, employeeEndDate)
-      return { ok: true, message: 'Check-in recorded successfully.' }
+      return { ok: true, message: 'Đã ghi nhận chấm công vào.' }
     } catch (error) {
       return {
         ok: false,
-        message: getApiErrorMessage(error, 'Unable to record check-in.'),
+        message: getApiErrorMessage(error, 'Không thể ghi nhận chấm công vào.'),
       }
     } finally {
       setActionProcessing(false)
@@ -292,11 +291,11 @@ const Attendance = () => {
         setOvertimeSuggestion(suggestion)
         setShowOvertimeSuggestion(true)
       }
-      return { ok: true, message: 'Check-out recorded successfully.' }
+      return { ok: true, message: 'Đã ghi nhận chấm công ra.' }
     } catch (error) {
       return {
         ok: false,
-        message: getApiErrorMessage(error, 'Unable to record check-out.'),
+        message: getApiErrorMessage(error, 'Không thể ghi nhận chấm công ra.'),
       }
     } finally {
       setActionProcessing(false)
@@ -316,7 +315,7 @@ const Attendance = () => {
         ok: false,
         message: getApiErrorMessage(
           error,
-          'Unable to submit the overtime request.',
+          'Không thể gửi yêu cầu làm thêm giờ.',
         ),
       }
     }
@@ -344,7 +343,7 @@ const Attendance = () => {
   if (role !== 'EMPLOYEE') {
     return (
       <p className='py-12 text-center text-text-secondary'>
-        Attendance is unavailable for this role.
+        Chấm công không khả dụng cho vai trò này.
       </p>
     )
   }
@@ -352,15 +351,15 @@ const Attendance = () => {
   return (
     <div className='animate-fade-in space-y-6'>
       <header className='page-header'>
-        <h1 className='page-title'>Attendance</h1>
+        <h1 className='page-title'>Chấm công</h1>
         <p className='page-subtitle'>
-          Record and review your check-in and check-out times.
+          Ghi nhận và xem lại thời gian chấm công vào, chấm công ra.
         </p>
       </header>
 
       <section className='card flex flex-col gap-3 p-4 sm:flex-row sm:items-end'>
         <label className='flex flex-col gap-1 text-sm text-text-secondary'>
-          Start date
+          Từ ngày
           <input
             type='date'
             value={employeeStartDate}
@@ -368,7 +367,7 @@ const Attendance = () => {
           />
         </label>
         <label className='flex flex-col gap-1 text-sm text-text-secondary'>
-          End date
+          Đến ngày
           <input
             type='date'
             value={employeeEndDate}
@@ -383,7 +382,7 @@ const Attendance = () => {
             loadEmployeeAttendance(employeeStartDate, employeeEndDate)
           }
         >
-          Apply filters
+          Áp dụng bộ lọc
         </button>
       </section>
 
@@ -395,7 +394,7 @@ const Attendance = () => {
 
       {loading ? (
         <p className='card p-6 text-center text-sm text-text-secondary'>
-          Loading attendance...
+          Đang tải dữ liệu chấm công...
         </p>
       ) : (
         <>

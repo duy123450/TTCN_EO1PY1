@@ -4,11 +4,15 @@ import {
   getOvertimeDurationMinutes,
   toVietnamDateTimeLocal,
 } from '../../utils/overtime-time'
+import {
+  getRequestTypeLabel,
+  getStatusLabel,
+  getUserFacingApiError,
+} from '../../utils/uiText'
 
-const requestTypeLabels = {
-  LEAVE: 'Leave',
-  OVERTIME: 'Overtime',
-  ATTENDANCE_CORRECTION: 'Attendance correction',
+const auditActionLabels = {
+  ATTENDANCE_CORRECTION_APPROVED: 'Đã duyệt điều chỉnh chấm công',
+  ATTENDANCE_CORRECTION_REJECTED: 'Đã từ chối điều chỉnh chấm công',
 }
 
 const formatDateTime = (value) => {
@@ -24,7 +28,7 @@ const formatDateTime = (value) => {
       : raw
   const parsed = new Date(parseValue)
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toLocaleString('en-US', {
+    return parsed.toLocaleString('vi-VN', {
       timeZone: 'Asia/Ho_Chi_Minh',
       dateStyle: 'medium',
       timeStyle: 'short',
@@ -49,7 +53,7 @@ const formatDateTime = (value) => {
   }
   date.setHours(Number(hourText), Number(minuteText), Number(secondText ?? 0), 0)
 
-  return date.toLocaleString('en-US', {
+  return date.toLocaleString('vi-VN', {
     dateStyle: 'medium',
     timeStyle: 'short',
   })
@@ -68,7 +72,7 @@ const formatDate = (value) => {
   ) {
     return '—'
   }
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('vi-VN', {
     timeZone: 'UTC',
     dateStyle: 'medium',
   })
@@ -123,22 +127,22 @@ const RequestHistory = ({
     Number(isManager) * 2
   const startColumnTitle = hasLeaveRequests
     ? hasCorrectionRequests
-      ? 'Start date / proposed check-in'
+      ? 'Ngày bắt đầu / giờ vào đề xuất'
       : hasOvertimeRequests
-        ? 'Start date / overtime start'
-        : 'Start date'
+        ? 'Ngày bắt đầu / thời điểm bắt đầu làm thêm'
+        : 'Ngày bắt đầu'
     : hasOvertimeRequests
-      ? 'Overtime start'
-      : 'Proposed check-in'
+      ? 'Bắt đầu làm thêm'
+      : 'Giờ vào đề xuất'
   const endColumnTitle = hasLeaveRequests
     ? hasCorrectionRequests
-      ? 'End date / proposed check-out'
+      ? 'Ngày kết thúc / giờ ra đề xuất'
       : hasOvertimeRequests
-        ? 'End date / overtime end'
-        : 'End date'
+        ? 'Ngày kết thúc / thời điểm kết thúc làm thêm'
+        : 'Ngày kết thúc'
     : hasOvertimeRequests
-      ? 'Overtime end'
-      : 'Proposed check-out'
+      ? 'Kết thúc làm thêm'
+      : 'Giờ ra đề xuất'
 
   const confirmReview = async () => {
     const review = activeReviewRef.current
@@ -161,14 +165,17 @@ const RequestHistory = ({
     } catch (error) {
       result = {
         ok: false,
-        message: error?.message || 'The request could not be reviewed.',
+        message: getUserFacingApiError(
+          error,
+          'Không thể xử lý yêu cầu. Vui lòng thử lại.',
+        ),
       }
     } finally {
       processingRef.current = false
       setIsProcessing(false)
     }
     if (!result?.ok) {
-      setReviewError(result?.message ?? 'The request could not be reviewed.')
+      setReviewError(result?.message ?? 'Không thể xử lý yêu cầu. Vui lòng thử lại.')
       return
     }
     activeReviewRef.current = null
@@ -228,19 +235,19 @@ const RequestHistory = ({
       {isManager && onStatusFilter && (
         <section className='card flex items-center justify-between p-4'>
           <label className='flex items-center gap-2 text-sm text-text-secondary'>
-            Status
+            Trạng thái
             <select
               value={statusFilter}
               onChange={(event) => onStatusFilter(event.target.value)}
             >
-              <option value=''>All</option>
-              <option value='PENDING'>Pending</option>
-              <option value='APPROVED'>Approved</option>
-              <option value='REJECTED'>Rejected</option>
+              <option value=''>Tất cả</option>
+              <option value='PENDING'>Chờ duyệt</option>
+              <option value='APPROVED'>Đã duyệt</option>
+              <option value='REJECTED'>Từ chối</option>
             </select>
           </label>
           <p className='text-sm text-text-secondary'>
-            {requests.length} request{requests.length === 1 ? '' : 's'}
+            {requests.length} yêu cầu
           </p>
         </section>
       )}
@@ -249,20 +256,20 @@ const RequestHistory = ({
           <table className='table-modern'>
             <thead>
               <tr>
-                {isManager && <th>Employee</th>}
-                <th>Type</th>
-                {hasCorrectionRequests && <th>Attendance record</th>}
-                {isManager && hasCorrectionRequests && <th>Original check-in</th>}
-                {isManager && hasCorrectionRequests && <th>Original check-out</th>}
+                {isManager && <th>Nhân viên</th>}
+                <th>Loại yêu cầu</th>
+                {hasCorrectionRequests && <th>Bản ghi chấm công</th>}
+                {isManager && hasCorrectionRequests && <th>Giờ vào ban đầu</th>}
+                {isManager && hasCorrectionRequests && <th>Giờ ra ban đầu</th>}
                 <th>{startColumnTitle}</th>
                 <th>{endColumnTitle}</th>
-                {hasOvertimeRequests && <th>Confirmed minutes</th>}
-                <th>Reason</th>
-                <th>Status</th>
-                <th>Reviewed by</th>
-                <th>Reviewed at</th>
-                {isManager && <th>Rejection reason</th>}
-                {isManager && <th className='text-center'>Action</th>}
+                {hasOvertimeRequests && <th>Số phút được xác nhận</th>}
+                <th>Lý do</th>
+                <th>Trạng thái</th>
+                <th>Người duyệt</th>
+                <th>Thời điểm duyệt</th>
+                {isManager && <th>Lý do từ chối</th>}
+                {isManager && <th className='text-center'>Thao tác</th>}
               </tr>
             </thead>
             <tbody>
@@ -272,7 +279,7 @@ const RequestHistory = ({
                     colSpan={emptyRowColumnCount}
                     className='text-center py-12 text-slate-400'
                   >
-                    No requests found
+                    Không tìm thấy yêu cầu nào.
                   </td>
                 </tr>
               ) : (
@@ -298,8 +305,7 @@ const RequestHistory = ({
                       )}
                       <td>
                         <span className='badge bg-slate-100 text-slate-600'>
-                          {requestTypeLabels[request.request_type] ??
-                            request.request_type}
+                          {getRequestTypeLabel(request.request_type)}
                         </span>
                       </td>
                       {hasCorrectionRequests && (
@@ -307,8 +313,8 @@ const RequestHistory = ({
                           {request.request_type !== 'ATTENDANCE_CORRECTION'
                             ? '—'
                             : correctionTargets[request.request_id] != null
-                              ? `Attendance #${correctionTargets[request.request_id]}`
-                              : 'Not linked'}
+                              ? `Chấm công #${correctionTargets[request.request_id]}`
+                              : 'Chưa liên kết'}
                         </td>
                       )}
                       {isManager && hasCorrectionRequests && (
@@ -327,18 +333,18 @@ const RequestHistory = ({
                       )}
                       <td className='text-xs text-slate-500'>
                         {request.request_type === 'ATTENDANCE_CORRECTION'
-                          ? `Proposed: ${request.proposed_check_in
+                          ? `Đề xuất: ${request.proposed_check_in
                               ? formatDateTime(request.proposed_check_in)
-                              : 'unchanged'}`
+                              : 'không thay đổi'}`
                           : request.request_type === 'LEAVE'
                             ? formatDate(request.start_date)
                             : formatDateTime(request.start_time)}
                       </td>
                       <td className='text-xs text-slate-500'>
                         {request.request_type === 'ATTENDANCE_CORRECTION'
-                          ? `Proposed: ${request.proposed_check_out
+                          ? `Đề xuất: ${request.proposed_check_out
                               ? formatDateTime(request.proposed_check_out)
-                              : 'unchanged'}`
+                              : 'không thay đổi'}`
                           : request.request_type === 'LEAVE'
                             ? formatDate(request.end_date)
                             : formatDateTime(request.end_time)}
@@ -361,7 +367,7 @@ const RequestHistory = ({
                         <span
                           className={`badge ${request.status === 'APPROVED' ? 'badge-success' : request.status === 'REJECTED' ? 'badge-danger' : 'badge-warning'}`}
                         >
-                          {request.status}
+                          {getStatusLabel(request.status)}
                         </span>
                       </td>
                       <td className='text-xs text-slate-500'>
@@ -383,20 +389,20 @@ const RequestHistory = ({
                             <div className='flex justify-center gap-2'>
                               <button
                                 type='button'
-                                aria-label={`Approve request ${request.request_id}`}
+                                aria-label={`Duyệt yêu cầu ${request.request_id}`}
                                 onClick={() => openReview(request, 'APPROVED')}
                                 disabled={isProcessing || request.is_self_review}
-                                title={request.is_self_review ? 'Another manager must review this request' : undefined}
+                                title={request.is_self_review ? 'Quản lý khác phải duyệt yêu cầu này' : undefined}
                                 className='p-1.5 rounded-md bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors'
                               >
                                 <Check className='w-4 h-4' />
                               </button>
                               <button
                                 type='button'
-                                aria-label={`Reject request ${request.request_id}`}
+                                aria-label={`Từ chối yêu cầu ${request.request_id}`}
                                 onClick={() => openReview(request, 'REJECTED')}
                                 disabled={isProcessing || request.is_self_review}
-                                title={request.is_self_review ? 'Another manager must review this request' : undefined}
+                                title={request.is_self_review ? 'Quản lý khác phải duyệt yêu cầu này' : undefined}
                                 className='p-1.5 rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors'
                               >
                                 <X className='w-4 h-4' />
@@ -430,17 +436,17 @@ const RequestHistory = ({
               id='review-confirmation-title'
               className='text-lg font-semibold text-slate-900'
             >
-              Confirm {pendingReview.status === 'APPROVED' ? 'approval' : 'rejection'}
+              Xác nhận {pendingReview.status === 'APPROVED' ? 'duyệt' : 'từ chối'}
             </h2>
             <p className='mt-2 text-sm text-slate-500'>
-              Are you sure you want to{' '}
-              {pendingReview.status === 'APPROVED' ? 'approve' : 'reject'} this
-              request?
+              Bạn có chắc muốn{' '}
+              {pendingReview.status === 'APPROVED' ? 'duyệt' : 'từ chối'} yêu cầu
+              này không?
             </p>
             {pendingReview.requestType === 'OVERTIME' &&
               pendingReview.status === 'APPROVED' && (
                 <label className='mt-4 block text-sm font-medium text-slate-700'>
-                  Confirmed actual overtime minutes (up to{' '}
+                  Số phút làm thêm thực tế được xác nhận (tối đa{' '}
                   {pendingReview.submittedDurationMinutes})
                   <input
                     className='mt-2 w-full'
@@ -453,7 +459,7 @@ const RequestHistory = ({
                     onChange={(event) =>
                       setConfirmedMinutes(event.target.value)
                     }
-                    aria-label='Confirmed actual overtime minutes'
+                    aria-label='Số phút làm thêm thực tế được xác nhận'
                   />
                 </label>
               )}
@@ -464,7 +470,7 @@ const RequestHistory = ({
             )}
             {rejectionReasonRequired && (
               <label className='mt-4 block text-sm font-medium text-slate-700'>
-                Rejection reason
+                Lý do từ chối
                 <textarea
                   className='mt-2 w-full resize-none'
                   rows={3}
@@ -481,7 +487,7 @@ const RequestHistory = ({
                 disabled={isProcessing}
                 className='btn-secondary'
               >
-                Cancel
+                Hủy
               </button>
               <button
                 type='button'
@@ -500,7 +506,7 @@ const RequestHistory = ({
                     : 'rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-700'
                 }
               >
-                Confirm {pendingReview.status === 'APPROVED' ? 'approval' : 'rejection'}
+                Xác nhận {pendingReview.status === 'APPROVED' ? 'duyệt' : 'từ chối'}
               </button>
             </div>
           </section>
@@ -511,7 +517,7 @@ const RequestHistory = ({
         <section className='card overflow-hidden'>
           <div className='border-b border-border px-4 py-4 sm:px-6'>
             <h2 className='font-semibold text-text-primary'>
-              Persistent attendance correction audit
+              Nhật ký điều chỉnh chấm công
             </h2>
           </div>
           <ul className='divide-y divide-border'>
@@ -538,7 +544,7 @@ const RequestHistory = ({
               const employeeName =
                 entry.employee_name ??
                 (oldValue.employee_id != null
-                  ? `Employee #${oldValue.employee_id}`
+                  ? `Nhân viên #${oldValue.employee_id}`
                   : '—')
               const reason =
                 entry.action?.endsWith('REJECTED')
@@ -551,29 +557,29 @@ const RequestHistory = ({
                   className='space-y-1 px-4 py-4 text-sm sm:px-6'
                 >
                   <p className='font-medium text-text-primary'>
-                    Attendance #{attendanceId} · Request #{requestId}
+                    Chấm công #{attendanceId} · Yêu cầu #{requestId}
                   </p>
                   <p className='text-text-secondary'>
-                    Employee: {employeeName}
+                    Nhân viên: {employeeName}
                   </p>
                   <p className='text-text-secondary'>
-                    Original: {formatDateTime(oldValue.check_in ?? oldValue.attendance?.check_in)} –{' '}
+                    Ban đầu: {formatDateTime(oldValue.check_in ?? oldValue.attendance?.check_in)} –{' '}
                     {formatDateTime(oldValue.check_out ?? oldValue.attendance?.check_out)}
                   </p>
                   {entry.action === 'ATTENDANCE_CORRECTION_APPROVED' && (
                     <p className='text-text-secondary'>
-                      Corrected: {formatDateTime(newValue.check_in)} –{' '}
+                      Đã điều chỉnh: {formatDateTime(newValue.check_in)} –{' '}
                       {formatDateTime(newValue.check_out)}
                     </p>
                   )}
                   <p className='text-text-secondary'>
-                    Action: {entry.action ?? '—'}
+                    Thao tác: {auditActionLabels[entry.action] ?? 'Đã cập nhật'}
                   </p>
                   <p className='text-text-secondary'>
-                    Reviewed by {reviewer} at {formatDateTime(timestamp)}
+                    Người duyệt: {reviewer} · Thời điểm: {formatDateTime(timestamp)}
                   </p>
                   <p className='text-text-secondary'>
-                    Reason: {reason ?? '—'}
+                    Lý do: {reason ?? '—'}
                   </p>
                 </li>
               )

@@ -66,10 +66,10 @@ beforeEach(() => {
 describe('checkout overtime suggestion', () => {
   it('prefills the suggestion and does not submit when dismissed', async () => {
     const { container } = render(<Attendance />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Check out' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Chấm công ra' }))
 
     expect(
-      await screen.findByRole('heading', { name: 'Review suggested overtime' }),
+      await screen.findByRole('heading', { name: 'Xem lại thời gian làm thêm đề xuất' }),
     ).toBeTruthy()
     expect(container.querySelector('input[name="start_time"]').value).toBe(
       '2026-11-20T17:00',
@@ -78,10 +78,10 @@ describe('checkout overtime suggestion', () => {
       '2026-11-20T19:00',
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
     await waitFor(() =>
       expect(
-        screen.queryByRole('heading', { name: 'Review suggested overtime' }),
+        screen.queryByRole('heading', { name: 'Xem lại thời gian làm thêm đề xuất' }),
       ).toBeNull(),
     )
     expect(state.api.post).not.toHaveBeenCalledWith(
@@ -92,13 +92,13 @@ describe('checkout overtime suggestion', () => {
 
   it('submits the reviewed suggestion only after employee confirmation', async () => {
     const { container } = render(<Attendance />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Check out' }))
-    await screen.findByRole('heading', { name: 'Review suggested overtime' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Chấm công ra' }))
+    await screen.findByRole('heading', { name: 'Xem lại thời gian làm thêm đề xuất' })
     fireEvent.change(
       container.querySelector('textarea[name="reason"]'),
       { target: { value: 'Completed closing work' } },
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }))
 
     await waitFor(() => {
       expect(state.api.post).toHaveBeenCalledWith('/overtime-requests', {
@@ -112,11 +112,11 @@ describe('checkout overtime suggestion', () => {
   it('does not open a submission form when checkout found no overtime', async () => {
     state.overtimeSuggestion = null
     render(<Attendance />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Check out' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Chấm công ra' }))
 
     await waitFor(() =>
       expect(
-        screen.queryByRole('heading', { name: 'Review suggested overtime' }),
+        screen.queryByRole('heading', { name: 'Xem lại thời gian làm thêm đề xuất' }),
       ).toBeNull(),
     )
     expect(state.api.post).toHaveBeenCalledWith('/attendance/check-out', {})
