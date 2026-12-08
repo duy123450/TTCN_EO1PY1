@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "vitest run src/pages/Request.test.jsx src/pages/Attendance.test.jsx src/pages/ManagerPayroll.test.jsx src/pages/EmployeePayslip.test.jsx --environment jsdom",
+    "test": "vitest run src/pages/Request.test.jsx src/pages/Attendance.test.jsx src/pages/ManagerPayroll.test.jsx src/pages/EmployeePayslip.test.jsx src/components/ManagerDashboard.test.jsx src/pages/ManagerReports.test.jsx --environment jsdom",
     "lint": "eslint .",
     "preview": "vite preview"
   },

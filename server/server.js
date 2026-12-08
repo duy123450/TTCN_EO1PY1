@@ -13,6 +13,7 @@ import managerAccountRoutes from './routes/managerAccountRoutes.js'
 import shiftExchangeRoutes from './routes/shiftExchangeRoutes.js'
 import salaryConfigRoutes from './routes/salaryConfigRoutes.js'
 import payrollRoutes from './routes/payrollRoutes.js'
+import managerAnalyticsRoutes from './routes/managerAnalyticsRoutes.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -55,6 +56,7 @@ app.use('/api/admin/managers', managerAccountRoutes)
 app.use('/api/shift-exchanges', shiftExchangeRoutes)
 app.use('/api/salary-configs', salaryConfigRoutes)
 app.use('/api/payrolls', payrollRoutes)
+app.use('/api/manager', managerAnalyticsRoutes)
 
 app.get('/', (req, res) => {
     res.json({

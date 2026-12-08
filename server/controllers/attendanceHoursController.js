@@ -350,11 +350,48 @@ export const getAttendanceHoursSummary = async (req, res) => {
             }
         }
 
+        const employeeSummaries = [...summaries.values()]
+        const summaryPeriod = { start_date: startDate, end_date: endDate }
+        if (req.validated.query.aggregate === 'true') {
+            return res.json({
+                success: true,
+                data: {
+                    period: summaryPeriod,
+                    regular_working_minutes: employeeSummaries.reduce(
+                        (total, employee) =>
+                            total + employee.regular_working_minutes,
+                        0,
+                    ),
+                    confirmed_overtime_minutes: employeeSummaries.reduce(
+                        (total, employee) =>
+                            total + employee.confirmed_overtime_minutes,
+                        0,
+                    ),
+                    attendance_record_count: employeeSummaries.reduce(
+                        (total, employee) =>
+                            total + employee.attendance_record_count,
+                        0,
+                    ),
+                    confirmed_overtime_record_count: employeeSummaries.reduce(
+                        (total, employee) =>
+                            total + employee.confirmed_overtime_record_count,
+                        0,
+                    ),
+                    warnings: employeeSummaries.flatMap((employee) =>
+                        employee.warnings.map(({ code, message }) => ({
+                            code,
+                            message,
+                        })),
+                    ),
+                },
+            })
+        }
+
         return res.json({
             success: true,
             data: {
-                period: { start_date: startDate, end_date: endDate },
-                employees: [...summaries.values()],
+                period: summaryPeriod,
+                employees: employeeSummaries,
             },
         })
     } catch (error) {
