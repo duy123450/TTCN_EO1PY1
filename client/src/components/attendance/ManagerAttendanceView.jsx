@@ -200,8 +200,8 @@ const ManagerAttendanceView = ({
                       </td>
                       <td className='text-text-secondary'>
                         {shift
-                          ? `Shift #${shift.shift_id} · ${formatShiftTime(shift.start_time)}–${formatShiftTime(shift.end_time)}`
-                          : `#${record.shift_id}`}
+                          ? `Ca #${shift.shift_id} · ${formatShiftTime(shift.start_time)}–${formatShiftTime(shift.end_time)}`
+                          : `Ca #${record.shift_id}`}
                       </td>
                       <td className='whitespace-nowrap text-text-secondary'>
                         {checkIn ? formatDateTime(record.check_in) : 'Chưa chấm công vào'}

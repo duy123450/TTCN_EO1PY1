@@ -459,6 +459,7 @@ test('employee retrieval ignores a supplied employee ID and scopes results to th
     assert.match(listing.statement, /employee_id = \?/)
     assert.deepEqual(listing.params, [12, '2026-10-31 17:00:00', '2026-11-30 17:00:00'])
     assert.equal(listing.params.includes('999'), false)
+    assert.deepEqual(response.body.data, [{ attendance_id: 8, employee_id: 12 }])
 })
 
 test('manager retrieval supports filters and Vietnam date boundaries', async (t) => {
@@ -476,6 +477,8 @@ test('manager retrieval supports filters and Vietnam date boundaries', async (t)
         user: { user_id: 201, role: 'MANAGER' },
         validated: { query: {} },
     }, allResponse)
+    assert.equal(allResponse.statusCode, 200)
+    assert.deepEqual(allResponse.body.data, [])
     assert.match(statements[0].statement, /employee_id in \(/)
     assert.deepEqual(statements[0].params, [])
 
@@ -495,6 +498,55 @@ test('manager retrieval supports filters and Vietnam date boundaries', async (t)
         '2026-11-19 17:00:00',
         '2026-11-20 17:00:00',
     ])
+})
+
+test('manager retrieval returns multiple employees and preserves incomplete records without extra fields', async (t) => {
+    const records = [
+        {
+            attendance_id: 8,
+            employee_id: 12,
+            shift_id: 4,
+            check_in: '2026-11-20 08:00:00',
+            check_out: '2026-11-20 16:00:00',
+            working_minutes: 480,
+            attendance_status: 'VALID',
+            note: null,
+        },
+        {
+            attendance_id: 9,
+            employee_id: 13,
+            shift_id: 5,
+            check_in: '2026-11-20 09:00:00',
+            check_out: null,
+            working_minutes: null,
+            attendance_status: 'INCOMPLETE',
+            note: 'Chưa ghi nhận giờ ra',
+        },
+    ]
+    t.mock.method(pool, 'execute', async () => [records])
+    const response = makeResponse()
+
+    await getAttendance({
+        user: { user_id: 201, role: 'MANAGER' },
+        validated: { query: {} },
+    }, response)
+
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.body.data, records)
+    for (const record of response.body.data) {
+        assert.deepEqual(Object.keys(record).sort(), [
+            'attendance_id',
+            'attendance_status',
+            'check_in',
+            'check_out',
+            'employee_id',
+            'note',
+            'shift_id',
+            'working_minutes',
+        ])
+    }
+    assert.equal(response.body.data[1].check_out, null)
+    assert.equal(response.body.data[1].attendance_status, 'INCOMPLETE')
 })
 
 test('employee correction history filters by employee, status, and correction type', async (t) => {
