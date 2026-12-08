@@ -196,6 +196,102 @@ const getPayrolls = async (req, res) => {
     }
 }
 
+const getPersonalPayslips = async (req, res) => {
+    const { month } = req.validated.query
+    const period = month ? createPayrollPeriod(month) : null
+    if (month && !period) {
+        return res.status(400).json({
+            success: false,
+            message: 'Chỉ có thể xem kỳ lương của tháng đã kết thúc.',
+        })
+    }
+
+    try {
+        if (!period) {
+            const [periods] = await pool.execute(
+                `SELECT DATE_FORMAT(p.period_start, '%Y-%m') AS month,
+                        DATE_FORMAT(p.period_start, '%Y-%m-%d') AS period_start,
+                        DATE_FORMAT(p.period_end, '%Y-%m-%d') AS period_end,
+                        p.payment_status,
+                        DATE_FORMAT(p.finalized_at, '%Y-%m-%d %H:%i:%s') AS finalized_at
+                 FROM PAYROLLS p
+                 INNER JOIN EMPLOYEES e ON e.employee_id = p.employee_id
+                 WHERE e.user_id = ?
+                   AND p.payment_status IN ('FINALIZED', 'PAID')
+                 ORDER BY p.period_start DESC`,
+                [req.user.user_id],
+            )
+            return res.json({
+                success: true,
+                data: {
+                    periods,
+                },
+            })
+        }
+
+        const [payrolls] = await pool.execute(
+            `SELECT p.payroll_id,
+                    COALESCE(p.employee_name_snapshot, e.full_name) AS employee_name,
+                    COALESCE(p.employee_type_snapshot, e.employee_type) AS employee_type,
+                    DATE_FORMAT(p.period_start, '%Y-%m-%d') AS period_start,
+                    DATE_FORMAT(p.period_end, '%Y-%m-%d') AS period_end,
+                    p.total_working_minutes, p.total_overtime_minutes,
+                    p.gross_salary, p.total_deductions, p.net_salary,
+                    p.payment_status,
+                    DATE_FORMAT(p.finalized_at, '%Y-%m-%d %H:%i:%s') AS finalized_at
+             FROM PAYROLLS p
+             INNER JOIN EMPLOYEES e ON e.employee_id = p.employee_id
+             WHERE e.user_id = ?
+               AND p.period_start = ?
+               AND p.period_end = ?
+               AND p.payment_status IN ('FINALIZED', 'PAID')
+             LIMIT 1`,
+            [req.user.user_id, period.start_date, period.end_date],
+        )
+        const payroll = payrolls[0]
+        if (!payroll) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy phiếu lương đã chốt cho kỳ này.',
+            })
+        }
+
+        const [details] = await pool.execute(
+            `SELECT item_name, item_type, amount, description
+             FROM PAYROLL_DETAILS
+             WHERE payroll_id = ?
+             ORDER BY detail_id`,
+            [payroll.payroll_id],
+        )
+        return res.json({
+            success: true,
+            data: {
+                payslip: {
+                    employee_name: payroll.employee_name,
+                    employee_type: payroll.employee_type,
+                    period_start: payroll.period_start,
+                    period_end: payroll.period_end,
+                    total_working_minutes: Number(payroll.total_working_minutes),
+                    total_overtime_minutes: Number(payroll.total_overtime_minutes),
+                    gross_salary: Number(payroll.gross_salary),
+                    total_deductions: Number(payroll.total_deductions),
+                    net_salary: Number(payroll.net_salary),
+                    payment_status: payroll.payment_status,
+                    finalized_at: payroll.finalized_at,
+                    details: details.map((detail) => ({
+                        item_name: detail.item_name,
+                        item_type: detail.item_type,
+                        amount: Number(detail.amount),
+                        description: detail.description,
+                    })),
+                },
+            },
+        })
+    } catch (error) {
+        return sendDatabaseError(res, 'Failed to retrieve personal payslip', error)
+    }
+}
+
 const createPayrollDrafts = async (req, res) => {
     const period = createPayrollPeriod(req.validated.body.month)
     if (!period) {
@@ -727,6 +823,7 @@ const finalizePayrollMonth = async (req, res) => {
 export {
     createPayrollDrafts,
     finalizePayrollMonth,
+    getPersonalPayslips,
     getPayrolls,
     updatePayrollAdjustments,
 }

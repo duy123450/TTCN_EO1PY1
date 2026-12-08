@@ -15,6 +15,10 @@ export const payrollListQuerySchema = z
     .object({ month: payrollMonthSchema })
     .strict()
 
+export const personalPayslipQuerySchema = z
+    .object({ month: payrollMonthSchema.optional() })
+    .strict()
+
 export const payrollIdParamsSchema = z.object({
     id: positiveIntegerIdSchema,
 })

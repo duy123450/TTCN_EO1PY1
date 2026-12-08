@@ -11,20 +11,26 @@ import {
     payrollFinalizeParamsSchema,
     payrollIdParamsSchema,
     payrollListQuerySchema,
+    personalPayslipQuerySchema,
 } from '../schemas/payrollSchema.js'
 import {
     createPayrollDrafts,
     finalizePayrollMonth,
+    getPersonalPayslips,
     getPayrolls,
     updatePayrollAdjustments,
 } from '../controllers/payrollController.js'
 
 const router = express.Router()
 
-router.use(authenticateToken, authorizeRoles('MANAGER'))
+router.use(authenticateToken)
 
 const validateList = validateRequest(
     { query: payrollListQuerySchema },
+    { message: 'Tháng lương không hợp lệ.', includeErrors: false },
+)
+const validatePersonalPayslip = validateRequest(
+    { query: personalPayslipQuerySchema },
     { message: 'Tháng lương không hợp lệ.', includeErrors: false },
 )
 const validateDraft = validateRequest(
@@ -45,6 +51,15 @@ const validateFinalize = validateRequest(
     },
     { message: 'Yêu cầu chốt lương không hợp lệ.', includeErrors: false },
 )
+
+router.get(
+    '/me',
+    authorizeRoles('EMPLOYEE'),
+    validatePersonalPayslip,
+    getPersonalPayslips,
+)
+
+router.use(authorizeRoles('MANAGER'))
 
 router.get('/', validateList, getPayrolls)
 router.post('/drafts', validateDraft, createPayrollDrafts)
