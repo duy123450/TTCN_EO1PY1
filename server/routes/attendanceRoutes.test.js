@@ -71,6 +71,16 @@ test('attendance routes require authentication', async (t) => {
     })
 })
 
+test('manager can retrieve shop-wide attendance through the shared attendance endpoint', async (t) => {
+    const baseUrl = await startTestServer(t)
+    const response = await fetch(`${baseUrl}/api/attendance`, {
+        headers: { Authorization: `Bearer ${makeToken('MANAGER')}` },
+    })
+
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { success: true, data: [] })
+})
+
 test('attendance hours aggregation is available only to managers', async (t) => {
     const baseUrl = await startTestServer(t)
     const path =
