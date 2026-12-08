@@ -104,6 +104,35 @@ test('attendance hours aggregation is available only to managers', async (t) => 
     })
 })
 
+test('aggregate attendance summary is authenticated and manager-only', async (t) => {
+    const baseUrl = await startTestServer(t)
+    const path =
+        `${baseUrl}/api/attendance/hours-summary` +
+        '?start_date=2026-03-01&end_date=2026-03-31&aggregate=true'
+
+    assert.equal((await fetch(path)).status, 401)
+
+    for (const role of ['EMPLOYEE', 'ADMIN']) {
+        const response = await fetch(path, {
+            headers: { Authorization: `Bearer ${makeToken(role)}` },
+        })
+        assert.equal(response.status, 403)
+    }
+
+    const managerResponse = await fetch(path, {
+        headers: { Authorization: `Bearer ${makeToken('MANAGER')}` },
+    })
+    assert.equal(managerResponse.status, 200)
+    assert.deepEqual((await managerResponse.json()).data, {
+        period: { start_date: '2026-03-01', end_date: '2026-03-31' },
+        regular_working_minutes: 0,
+        confirmed_overtime_minutes: 0,
+        attendance_record_count: 0,
+        confirmed_overtime_record_count: 0,
+        warnings: [],
+    })
+})
+
 test('manager cannot call employee-only check-in and check-out routes', async (t) => {
     const token = makeToken('MANAGER')
     const baseUrl = await startTestServer(t)

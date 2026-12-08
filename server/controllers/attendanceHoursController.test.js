@@ -26,7 +26,7 @@ const makeRequest = (overrides = {}) => ({
     ...overrides,
 })
 
-test('aggregates stored attendance and only approved confirmed overtime per employee', async (t) => {
+test('preserves UC-15 details and exposes matching totals without identifiers in aggregate mode', async (t) => {
     const statements = []
     const employees = [
         { employee_id: 1, full_name: 'Nhân viên Một' },
@@ -221,6 +221,37 @@ test('aggregates stored attendance and only approved confirmed overtime per empl
         start_date: '2026-03-01',
         end_date: '2026-03-31',
     })
+
+    const aggregateResponse = makeResponse()
+    await getAttendanceHoursSummary(
+        makeRequest({
+            validated: {
+                query: {
+                    start_date: '2026-03-01',
+                    end_date: '2026-03-31',
+                    aggregate: 'true',
+                },
+            },
+        }),
+        aggregateResponse,
+    )
+
+    const warningEntries = response.body.data.employees.flatMap((employee) =>
+        employee.warnings.map(({ code, message }) => ({ code, message })),
+    )
+    assert.equal(aggregateResponse.statusCode, 200)
+    assert.deepEqual(aggregateResponse.body.data, {
+        period: { start_date: '2026-03-01', end_date: '2026-03-31' },
+        regular_working_minutes: 540,
+        confirmed_overtime_minutes: 90,
+        attendance_record_count: 6,
+        confirmed_overtime_record_count: 1,
+        warnings: warningEntries,
+    })
+    assert.doesNotMatch(
+        JSON.stringify(aggregateResponse.body.data),
+        /employee_id|full_name|attendance_id|request_id/,
+    )
 })
 
 test('warns and excludes unallocatable boundary and overlapping overtime', async (t) => {

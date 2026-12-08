@@ -173,4 +173,65 @@ describe('ADMIN application layout', () => {
     expect(state.api.get).not.toHaveBeenCalledWith('/salary-configs')
     expect(screen.queryByRole('heading', { name: 'Cấu hình lương' })).toBeNull()
   })
+
+  it('allows managers to open UC-20 reports and redirects employees away', async () => {
+    state.refreshUser = {
+      user_id: 106,
+      username: 'manager-user',
+      role: 'MANAGER',
+    }
+    state.api.get.mockImplementation((path) => {
+      if (path === '/manager/reports') {
+        return Promise.resolve({
+          data: {
+            data: {
+              finalized_payroll_count: 0,
+              total_gross_salary: 0,
+              total_deductions: 0,
+              total_net_salary: 0,
+            },
+          },
+        })
+      }
+      if (path === '/attendance/hours-summary') {
+        return Promise.resolve({
+          data: {
+            data: {
+              period: { start_date: '2026-03-01', end_date: '2026-03-31' },
+              regular_working_minutes: 0,
+              confirmed_overtime_minutes: 0,
+              attendance_record_count: 0,
+              confirmed_overtime_record_count: 0,
+              warnings: [],
+            },
+          },
+        })
+      }
+      return Promise.resolve({ data: { data: [] } })
+    })
+    const managerApp = renderApp('/reports')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Báo cáo quản lý' }),
+    ).toBeTruthy()
+    expect(
+      screen.getAllByRole('link', { name: 'Báo cáo' })[0].className,
+    ).toContain('bg-gold/10')
+    managerApp.unmount()
+
+    state.api.get.mockClear()
+    state.refreshUser = {
+      user_id: 107,
+      username: 'employee-user',
+      role: 'EMPLOYEE',
+    }
+    renderApp('/reports')
+
+    await screen.findAllByRole('link', { name: 'Lịch làm việc của tôi' })
+    expect(screen.queryByRole('heading', { name: 'Báo cáo quản lý' })).toBeNull()
+    expect(state.api.get).not.toHaveBeenCalledWith(
+      '/manager/reports',
+      expect.anything(),
+    )
+  })
 })

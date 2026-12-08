@@ -5,6 +5,7 @@ export const attendanceHoursQuerySchema = z
     .object({
         start_date: dateStringSchema,
         end_date: dateStringSchema,
+        aggregate: z.enum(['true']).optional(),
     })
     .strict()
     .refine(({ start_date: startDate, end_date: endDate }) => startDate <= endDate, {

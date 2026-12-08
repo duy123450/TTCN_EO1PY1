@@ -22,11 +22,12 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    setTimeout(() => {
-      setLoading(false)
-    }, 1000)
-  }, [])
+    if (role === 'MANAGER') return undefined
+    const timer = setTimeout(() => setLoading(false), 1000)
+    return () => clearTimeout(timer)
+  }, [role])
 
+  if (role === 'MANAGER') return <ManagerDashboard />
   if (role === 'ADMIN') return <AdminDashboard />
   if (loading) return <Loading />
   if (!data)
@@ -36,7 +37,6 @@ const Dashboard = () => {
       </p>
     )
 
-  if (data.role === 'MANAGER') return <ManagerDashboard />
   if (data.role === 'EMPLOYEE') {
     return <EmployeeDashboard data={data} />
   }
