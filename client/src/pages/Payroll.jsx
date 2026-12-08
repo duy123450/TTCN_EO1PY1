@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import api from '../api/axios'
+import ManagerPayroll from './ManagerPayroll'
 import {
   dummyEmployeeData,
   dummyProfileData,
@@ -123,7 +124,7 @@ const formatMonth = (month) => {
   }).format(new Date(Number(match[1]), Number(match[2]) - 1, 1, 12))
 }
 
-const Payroll = () => {
+const PayrollPreview = () => {
   const outletContext = useOutletContext()
   const role = outletContext?.role
   const { attendanceRecords, requests } = useAttendancePreview()
@@ -539,5 +540,10 @@ const PayrollStatus = ({ employeePayroll }) => (
     {employeePayroll.isProvisional ? 'Tạm tính' : 'Đủ dữ liệu'}
   </span>
 )
+
+const Payroll = () => {
+  const { role } = useOutletContext()
+  return role === 'MANAGER' ? <ManagerPayroll /> : <PayrollPreview />
+}
 
 export default Payroll

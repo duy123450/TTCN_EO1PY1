@@ -12,6 +12,7 @@ import overtimeRequestRoutes from './routes/overtimeRequestRoutes.js'
 import managerAccountRoutes from './routes/managerAccountRoutes.js'
 import shiftExchangeRoutes from './routes/shiftExchangeRoutes.js'
 import salaryConfigRoutes from './routes/salaryConfigRoutes.js'
+import payrollRoutes from './routes/payrollRoutes.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -53,6 +54,7 @@ app.use('/api/overtime-requests', overtimeRequestRoutes)
 app.use('/api/admin/managers', managerAccountRoutes)
 app.use('/api/shift-exchanges', shiftExchangeRoutes)
 app.use('/api/salary-configs', salaryConfigRoutes)
+app.use('/api/payrolls', payrollRoutes)
 
 app.get('/', (req, res) => {
     res.json({

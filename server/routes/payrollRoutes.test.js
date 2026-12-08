@@ -1,0 +1,511 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import express from 'express'
+import jwt from 'jsonwebtoken'
+import pool from '../config/db.js'
+import payrollRoutes from './payrollRoutes.js'
+
+const accessSecret = 'payroll-route-test-access-secret-0123456789'
+const originalAccessSecret = process.env.JWT_ACCESS_SECRET
+const originalRefreshSecret = process.env.JWT_REFRESH_SECRET
+const originalAccessExpiry = process.env.JWT_ACCESS_EXPIRES_IN
+const originalRefreshExpiry = process.env.JWT_REFRESH_EXPIRES_IN
+const originalExecute = pool.execute
+const originalGetConnection = pool.getConnection
+const users = new Map()
+const database = {
+    payrolls: [],
+    details: [],
+    attendanceRecords: [{
+        attendance_id: 12,
+        employee_id: 42,
+        check_in: '2026-03-01 01:00:00',
+        check_out: '2026-03-01 02:00:00',
+        working_minutes: 60,
+        attendance_status: 'VALID',
+        work_date: '2026-03-01',
+        has_pending_correction: 0,
+    }],
+    attendanceQuery: null,
+    attendanceQueryParams: null,
+    failPayrollDetailInsert: false,
+    failRollback: false,
+    commits: 0,
+    rollbacks: 0,
+    releases: 0,
+    destroyed: 0,
+}
+let server
+let baseUrl
+
+const createToken = (role, userId) =>
+    jwt.sign(
+        {
+            user_id: userId,
+            username: `test-${userId}`,
+            role,
+            token_type: 'access',
+        },
+        accessSecret,
+        { expiresIn: '10m' },
+    )
+
+const isPeriod = (payroll) =>
+    payroll.period_start === '2026-03-01' &&
+    payroll.period_end === '2026-03-31'
+
+const fakeConnection = () => {
+    let destroyed = false
+    return {
+        async beginTransaction() {},
+        async commit() {
+            database.commits += 1
+        },
+        async rollback() {
+            database.rollbacks += 1
+            if (database.failRollback) {
+                throw new Error('injected rollback failure')
+            }
+        },
+        destroy() {
+            destroyed = true
+            database.destroyed += 1
+        },
+        release() {
+            if (!destroyed) database.releases += 1
+        },
+        async execute(sql, params = []) {
+            const query = sql.replace(/\s+/g, ' ').trim()
+            if (query.includes('GET_LOCK')) return [[{ acquired: 1 }], []]
+            if (query.includes('RELEASE_LOCK')) return [[{ released: 1 }], []]
+            if (query.startsWith('SELECT payroll_id, payment_status FROM PAYROLLS')) {
+                return [database.payrolls.filter(isPeriod), []]
+            }
+            if (query.includes('FROM EMPLOYEES e') && query.includes('u.role =')) {
+                return [[{
+                    employee_id: 42,
+                    full_name: 'Nguyễn An',
+                    employee_type: 'PART_TIME',
+                    start_date: '2025-01-01',
+                    employment_status: 'ACTIVE',
+                    probation_status: 'PASSED',
+                }], []]
+            }
+            if (query.includes('FROM SALARY_CONFIGS')) {
+                return [[{
+                    config_id: 3,
+                    employee_type: 'PART_TIME',
+                    hourly_rate: '23000.00',
+                    probation_hourly_rate: '20000.00',
+                    effective_from: '2026-01-01',
+                    effective_to: null,
+                }], []]
+            }
+            if (query.includes('FROM ATTENDANCE a')) {
+                database.attendanceQuery = query
+                database.attendanceQueryParams = params
+                return [database.attendanceRecords, []]
+            }
+            if (query.includes('FROM REQUESTS r')) return [[], []]
+            if (query.startsWith('INSERT INTO PAYROLLS')) {
+                const payroll = {
+                    payroll_id: 7,
+                    employee_id: params[0],
+                    period_start: params[1],
+                    period_end: params[2],
+                    total_working_minutes: params[3],
+                    total_overtime_minutes: params[4],
+                    gross_salary: params[5],
+                    total_deductions: params[6],
+                    net_salary: params[7],
+                    employee_name_snapshot: params[8],
+                    employee_type_snapshot: params[9],
+                    calculation_snapshot: params[10],
+                    review_warnings: params[11],
+                    payment_status: 'DRAFT',
+                    finalized_by: null,
+                    finalized_at: null,
+                }
+                database.payrolls.push(payroll)
+                return [{ insertId: payroll.payroll_id }, []]
+            }
+            if (query.startsWith('INSERT INTO PAYROLL_DETAILS')) {
+                if (database.failPayrollDetailInsert) {
+                    throw new Error('injected payroll detail insert failure')
+                }
+                database.details.push({
+                    detail_id: database.details.length + 1,
+                    payroll_id: params[0],
+                    item_name: params[1],
+                    item_type: params[2],
+                    amount: params[3],
+                    description: params[4],
+                    source_type: params[5] ?? 'MANAGER_ADJUSTMENT',
+                })
+                return [{ affectedRows: 1 }, []]
+            }
+            if (query.startsWith('DELETE FROM PAYROLL_DETAILS')) {
+                database.details = database.details.filter(
+                    (detail) =>
+                        detail.payroll_id !== Number(params[0]) ||
+                        detail.source_type !== 'MANAGER_ADJUSTMENT',
+                )
+                return [{ affectedRows: 1 }, []]
+            }
+            if (query.startsWith('UPDATE PAYROLLS SET gross_salary')) {
+                const payroll = database.payrolls.find(
+                    (item) => item.payroll_id === Number(params[3]),
+                )
+                Object.assign(payroll, {
+                    gross_salary: params[0],
+                    total_deductions: params[1],
+                    net_salary: params[2],
+                })
+                return [{ affectedRows: 1 }, []]
+            }
+            if (query.startsWith('UPDATE PAYROLLS SET payment_status')) {
+                const payroll = database.payrolls.find(
+                    (item) => item.payroll_id === Number(params[1]),
+                )
+                Object.assign(payroll, {
+                    payment_status: 'FINALIZED',
+                    finalized_by: params[0],
+                    finalized_at: '2026-04-01 12:00:00',
+                })
+                return [{ affectedRows: 1 }, []]
+            }
+            if (query.startsWith('INSERT INTO ACTIVITY_LOGS')) return [{ affectedRows: 1 }, []]
+            if (query.startsWith('SELECT payroll_id, employee_id, period_start')) {
+                return [
+                    database.payrolls.filter(
+                        (item) => item.payroll_id === Number(params[0]),
+                    ),
+                    [],
+                ]
+            }
+            if (query.startsWith('SELECT payroll_id, employee_id, gross_salary')) {
+                return [database.payrolls.filter(isPeriod), []]
+            }
+            if (query.startsWith('SELECT p.payroll_id')) {
+                const rows = params.length === 1
+                    ? database.payrolls.filter((item) => item.payroll_id === Number(params[0]))
+                    : database.payrolls.filter(isPeriod)
+                return [rows.map((item) => ({
+                    ...item,
+                    employee_name: item.employee_name_snapshot,
+                    employee_type: item.employee_type_snapshot,
+                })), []]
+            }
+            if (query.startsWith('SELECT detail_id, payroll_id')) {
+                const ids = params.map(Number)
+                return [
+                    database.details.filter((detail) => ids.includes(detail.payroll_id)),
+                    [],
+                ]
+            }
+            if (query.startsWith('SELECT detail_id')) {
+                return [
+                    database.details.filter(
+                        (detail) => detail.payroll_id === Number(params[0]),
+                    ),
+                    [],
+                ]
+            }
+            throw new Error(`Unexpected SQL in payroll test: ${query}`)
+        },
+    }
+}
+
+before(async () => {
+    process.env.JWT_ACCESS_SECRET = accessSecret
+    process.env.JWT_REFRESH_SECRET = 'payroll-route-test-refresh-secret-0123456789'
+    process.env.JWT_ACCESS_EXPIRES_IN = '15m'
+    process.env.JWT_REFRESH_EXPIRES_IN = '7d'
+
+    pool.execute = async (sql, params) => {
+        if (/FROM users/i.test(sql)) {
+            const user = users.get(Number(params[0]))
+            return [[user].filter(Boolean), []]
+        }
+        if (/FROM PAYROLLS p/i.test(sql)) {
+            return [database.payrolls.filter(isPeriod).map((item) => ({
+                ...item,
+                employee_name: item.employee_name_snapshot,
+                employee_type: item.employee_type_snapshot,
+            })), []]
+        }
+        if (/FROM PAYROLL_DETAILS/i.test(sql)) {
+            const ids = params.map(Number)
+            return [database.details.filter((detail) => ids.includes(detail.payroll_id)), []]
+        }
+        throw new Error(`Unexpected SQL in route test: ${sql}`)
+    }
+    pool.getConnection = async () => fakeConnection()
+
+    const app = express()
+    app.use(express.json())
+    app.use('/api/payrolls', payrollRoutes)
+    server = await new Promise((resolve) => {
+        const listeningServer = app.listen(0, () => resolve(listeningServer))
+    })
+    baseUrl = `http://127.0.0.1:${server.address().port}`
+})
+
+after(async () => {
+    await new Promise((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+    })
+    pool.execute = originalExecute
+    pool.getConnection = originalGetConnection
+    if (originalAccessSecret === undefined) delete process.env.JWT_ACCESS_SECRET
+    else process.env.JWT_ACCESS_SECRET = originalAccessSecret
+    if (originalRefreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET
+    else process.env.JWT_REFRESH_SECRET = originalRefreshSecret
+    if (originalAccessExpiry === undefined) delete process.env.JWT_ACCESS_EXPIRES_IN
+    else process.env.JWT_ACCESS_EXPIRES_IN = originalAccessExpiry
+    if (originalRefreshExpiry === undefined) delete process.env.JWT_REFRESH_EXPIRES_IN
+    else process.env.JWT_REFRESH_EXPIRES_IN = originalRefreshExpiry
+})
+
+test('MANAGER can list payrolls for a completed calendar month', async () => {
+    users.set(1, {
+        user_id: 1,
+        username: 'test-1',
+        role: 'MANAGER',
+        account_status: 'ACTIVE',
+    })
+    const response = await fetch(`${baseUrl}/api/payrolls?month=2026-03`, {
+        headers: { authorization: `Bearer ${createToken('MANAGER', 1)}` },
+    })
+
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { success: true, data: null })
+})
+
+test('EMPLOYEE and ADMIN cannot access payroll management endpoints', async () => {
+    for (const [userId, role] of [[2, 'EMPLOYEE'], [3, 'ADMIN']]) {
+        users.set(userId, {
+            user_id: userId,
+            username: `test-${userId}`,
+            role,
+            account_status: 'ACTIVE',
+        })
+        const response = await fetch(`${baseUrl}/api/payrolls?month=2026-03`, {
+            headers: { authorization: `Bearer ${createToken(role, userId)}` },
+        })
+        assert.equal(response.status, 403)
+        assert.equal((await response.json()).message, 'Insufficient permissions')
+    }
+})
+
+test('payroll routes require authentication and validate month input', async () => {
+    const unauthenticated = await fetch(`${baseUrl}/api/payrolls?month=2026-03`)
+    assert.equal(unauthenticated.status, 401)
+
+    const token = createToken('MANAGER', 1)
+    const invalidMonth = await fetch(`${baseUrl}/api/payrolls/drafts`, {
+        method: 'POST',
+        headers: {
+            authorization: `Bearer ${token}`,
+            'content-type': 'application/json',
+        },
+        body: JSON.stringify({ month: 'not-a-month' }),
+    })
+    assert.equal(invalidMonth.status, 400)
+})
+
+test('includes missing-check-in attendance in the selected payroll period', async () => {
+    database.payrolls = []
+    database.details = []
+    database.attendanceRecords = [
+        {
+            attendance_id: 12,
+            employee_id: 42,
+            check_in: '2026-03-01 01:00:00',
+            check_out: '2026-03-01 02:00:00',
+            working_minutes: 60,
+            attendance_status: 'VALID',
+            work_date: '2026-03-01',
+            has_pending_correction: 0,
+        },
+        {
+            attendance_id: 13,
+            employee_id: 42,
+            check_in: null,
+            check_out: null,
+            working_minutes: null,
+            attendance_status: 'INCOMPLETE',
+            work_date: '2026-03-02',
+            has_pending_correction: 0,
+        },
+    ]
+
+    const response = await fetch(`${baseUrl}/api/payrolls/drafts`, {
+        method: 'POST',
+        headers: {
+            authorization: `Bearer ${createToken('MANAGER', 1)}`,
+            'content-type': 'application/json',
+        },
+        body: JSON.stringify({ month: '2026-03' }),
+    })
+    const body = await response.json()
+
+    assert.equal(response.status, 201)
+    assert.match(database.attendanceQuery, /a\.check_in IS NULL/)
+    assert.match(database.attendanceQuery, /s\.work_date BETWEEN \? AND \?/)
+    assert.deepEqual(database.attendanceQueryParams.slice(0, 2), [
+        '2026-03-01',
+        '2026-03-31',
+    ])
+    assert.equal(body.data.payrolls[0].regular_working_minutes, 60)
+    assert.equal(body.data.payrolls[0].gross_salary, '23000.00')
+    assert.ok(
+        body.data.payrolls[0].review_warnings.some(
+            (warning) =>
+                warning.code === 'ATTENDANCE_INCOMPLETE' &&
+                warning.attendance_id === 13,
+        ),
+    )
+})
+
+test('MANAGER can create a unique draft, adjust it, and finalize it transactionally', async () => {
+    database.payrolls = []
+    database.details = []
+    database.attendanceRecords = [{
+        attendance_id: 12,
+        employee_id: 42,
+        check_in: '2026-03-01 01:00:00',
+        check_out: '2026-03-01 02:00:00',
+        working_minutes: 60,
+        attendance_status: 'VALID',
+        work_date: '2026-03-01',
+        has_pending_correction: 0,
+    }]
+    database.commits = 0
+    database.rollbacks = 0
+    const token = createToken('MANAGER', 1)
+    const headers = {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+    }
+
+    const create = () => fetch(`${baseUrl}/api/payrolls/drafts`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ month: '2026-03' }),
+    })
+    const createdResponse = await create()
+    assert.equal(createdResponse.status, 201)
+    const created = await createdResponse.json()
+    assert.equal(created.data.payrolls[0].gross_salary, '23000.00')
+    assert.equal(created.data.payrolls[0].details[0].source_type, 'CALCULATED')
+    assert.equal((await create()).status, 409)
+
+    const updateResponse = await fetch(
+        `${baseUrl}/api/payrolls/7/adjustments`,
+        {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({
+                adjustments: [{
+                    item_name: 'Điều chỉnh đã xác nhận',
+                    item_type: 'INCOME',
+                    amount: 1000,
+                    description: 'Đã được quản lý xác nhận.',
+                }],
+            }),
+        },
+    )
+    assert.equal(updateResponse.status, 200)
+    const updated = await updateResponse.json()
+    assert.equal(updated.data.net_salary, 24000)
+    assert.ok(updated.data.details.some(
+        (detail) => detail.source_type === 'MANAGER_ADJUSTMENT',
+    ))
+
+    const finalize = (acknowledgeWarnings) => fetch(
+        `${baseUrl}/api/payrolls/2026-03/finalize`,
+        {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ acknowledge_warnings: acknowledgeWarnings }),
+        },
+    )
+    assert.equal((await finalize(false)).status, 409)
+    assert.equal(database.payrolls[0].payment_status, 'DRAFT')
+    const finalizedResponse = await finalize(true)
+    assert.equal(finalizedResponse.status, 200)
+    const finalized = await finalizedResponse.json()
+    assert.equal(finalized.data.payment_status, 'FINALIZED')
+    assert.equal(finalized.data.payrolls[0].net_salary, 24000)
+    assert.equal(database.commits, 3)
+    assert.equal(database.rollbacks, 2)
+
+    const updateFinalized = await fetch(
+        `${baseUrl}/api/payrolls/7/adjustments`,
+        {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({ adjustments: [] }),
+        },
+    )
+    assert.equal(updateFinalized.status, 409)
+})
+
+test('releases after successful rollback and destroys the connection if rollback fails', async () => {
+    database.payrolls = []
+    database.details = []
+    database.failPayrollDetailInsert = true
+    database.failRollback = false
+    const token = createToken('MANAGER', 1)
+    const createDraft = () =>
+        fetch(`${baseUrl}/api/payrolls/drafts`, {
+            method: 'POST',
+            headers: {
+                authorization: `Bearer ${token}`,
+                'content-type': 'application/json',
+            },
+            body: JSON.stringify({ month: '2026-03' }),
+        })
+
+    const releasesBeforeSuccess = database.releases
+    const destroyedBeforeSuccess = database.destroyed
+    const loggedErrors = []
+    const originalConsoleError = console.error
+    console.error = (...args) => loggedErrors.push(args.join(' '))
+    let failedRollbackResponse
+    try {
+        const successfulRollbackResponse = await createDraft()
+        assert.equal(successfulRollbackResponse.status, 500)
+        assert.equal(database.releases, releasesBeforeSuccess + 1)
+        assert.equal(database.destroyed, destroyedBeforeSuccess)
+
+        database.payrolls = []
+        database.details = []
+        database.failRollback = true
+        const releasesBeforeFailure = database.releases
+        const destroyedBeforeFailure = database.destroyed
+        failedRollbackResponse = await createDraft()
+        assert.equal(failedRollbackResponse.status, 500)
+        assert.equal(database.destroyed, destroyedBeforeFailure + 1)
+        assert.equal(database.releases, releasesBeforeFailure)
+    } finally {
+        console.error = originalConsoleError
+    }
+
+    assert.ok(
+        loggedErrors.some((message) =>
+            message.includes('injected payroll detail insert failure'),
+        ),
+    )
+    assert.ok(
+        loggedErrors.some((message) =>
+            message.includes('injected rollback failure'),
+        ),
+    )
+
+    database.payrolls = []
+    database.details = []
+    database.failPayrollDetailInsert = false
+    database.failRollback = false
+})
