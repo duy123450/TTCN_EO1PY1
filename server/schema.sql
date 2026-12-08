@@ -278,6 +278,12 @@ CREATE TABLE IF NOT EXISTS PAYROLLS (
     gross_salary DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     total_deductions DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     net_salary DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    employee_name_snapshot VARCHAR(100),
+    employee_type_snapshot ENUM('PART_TIME', 'FULL_TIME'),
+    calculation_snapshot JSON,
+    review_warnings JSON,
+    finalized_by INT NULL,
+    finalized_at DATETIME NULL,
     -- Agreed clarification: DRAFT / FINALIZED / PAID
     payment_status ENUM('DRAFT', 'FINALIZED', 'PAID')
         NOT NULL DEFAULT 'DRAFT',
@@ -285,6 +291,9 @@ CREATE TABLE IF NOT EXISTS PAYROLLS (
     UNIQUE KEY uq_payroll_employee_period (employee_id, period_start, period_end),
     CONSTRAINT fk_payrolls_employee
         FOREIGN KEY (employee_id) REFERENCES EMPLOYEES(employee_id)
+        ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT fk_payrolls_finalizer
+        FOREIGN KEY (finalized_by) REFERENCES USERS(user_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT chk_payroll_period
         CHECK (period_end >= period_start),
@@ -306,6 +315,8 @@ CREATE TABLE IF NOT EXISTS PAYROLL_DETAILS (
     item_type ENUM('INCOME', 'DEDUCTION') NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
     description TEXT,
+    source_type ENUM('CALCULATED', 'MANAGER_ADJUSTMENT', 'LEGACY_UNKNOWN')
+        NOT NULL DEFAULT 'LEGACY_UNKNOWN',
     PRIMARY KEY (detail_id),
     KEY idx_payroll_details_payroll (payroll_id),
     CONSTRAINT fk_payroll_details_payroll
