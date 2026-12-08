@@ -16,6 +16,8 @@ const users = new Map()
 const database = {
     payrolls: [],
     details: [],
+    employeeAccounts: [],
+    personalPayslipQuery: null,
     attendanceRecords: [{
         attendance_id: 12,
         employee_id: 42,
@@ -228,6 +230,45 @@ before(async () => {
             return [[user].filter(Boolean), []]
         }
         if (/FROM PAYROLLS p/i.test(sql)) {
+            if (sql.includes('e.user_id = ?')) {
+                database.personalPayslipQuery = { sql, params }
+                const employee = database.employeeAccounts.find(
+                    (account) => account.user_id === Number(params[0]),
+                )
+                const finalizedPayrolls = employee
+                    ? database.payrolls.filter(
+                        (payroll) =>
+                            payroll.employee_id === employee.employee_id &&
+                            ['FINALIZED', 'PAID'].includes(payroll.payment_status),
+                    )
+                    : []
+                if (sql.includes('p.period_start = ?')) {
+                    return [
+                        finalizedPayrolls
+                            .filter(
+                                (payroll) =>
+                                    payroll.period_start === params[1] &&
+                                    payroll.period_end === params[2],
+                            )
+                            .map((payroll) => ({
+                                ...payroll,
+                                employee_name: payroll.employee_name_snapshot,
+                                employee_type: payroll.employee_type_snapshot,
+                            })),
+                        [],
+                    ]
+                }
+                return [
+                    finalizedPayrolls.map((payroll) => ({
+                        month: payroll.period_start.slice(0, 7),
+                        period_start: payroll.period_start,
+                        period_end: payroll.period_end,
+                        payment_status: payroll.payment_status,
+                        finalized_at: payroll.finalized_at,
+                    })),
+                    [],
+                ]
+            }
             return [database.payrolls.filter(isPeriod).map((item) => ({
                 ...item,
                 employee_name: item.employee_name_snapshot,
@@ -508,4 +549,241 @@ test('releases after successful rollback and destroys the connection if rollback
     database.details = []
     database.failPayrollDetailInsert = false
     database.failRollback = false
+})
+
+const personalPayroll = ({
+    payrollId,
+    employeeId,
+    month,
+    paymentStatus = 'FINALIZED',
+    employeeName,
+}) => {
+    const [year, monthNumber] = month.split('-').map(Number)
+    const periodEnd = new Date(Date.UTC(year, monthNumber, 0))
+        .toISOString()
+        .slice(0, 10)
+    return {
+        payroll_id: payrollId,
+        employee_id: employeeId,
+        employee_name_snapshot: employeeName,
+        employee_type_snapshot: 'PART_TIME',
+        period_start: `${month}-01`,
+        period_end: periodEnd,
+        total_working_minutes: 1200,
+        total_overtime_minutes: 60,
+        gross_salary: '500000.00',
+        total_deductions: '10000.00',
+        net_salary: '490000.00',
+        payment_status: paymentStatus,
+        finalized_by: 1,
+        finalized_at: '2026-04-01 10:30:00',
+        calculation_snapshot: { internal: 'not for employee response' },
+        review_warnings: [{ code: 'MANAGER_ONLY' }],
+    }
+}
+
+const setEmployeeTestUsers = () => {
+    users.set(4, {
+        user_id: 4,
+        username: 'test-4',
+        role: 'EMPLOYEE',
+        account_status: 'ACTIVE',
+    })
+    users.set(5, {
+        user_id: 5,
+        username: 'test-5',
+        role: 'EMPLOYEE',
+        account_status: 'ACTIVE',
+    })
+    database.employeeAccounts = [
+        { user_id: 4, employee_id: 42 },
+        { user_id: 5, employee_id: 43 },
+    ]
+}
+
+test('employee retrieves only their own finalized payslip and available periods', async () => {
+    setEmployeeTestUsers()
+    database.payrolls = [
+        personalPayroll({
+            payrollId: 21,
+            employeeId: 42,
+            month: '2026-03',
+            employeeName: 'Nguyễn An',
+        }),
+        personalPayroll({
+            payrollId: 22,
+            employeeId: 43,
+            month: '2026-03',
+            employeeName: 'Trần Bình',
+        }),
+        personalPayroll({
+            payrollId: 25,
+            employeeId: 42,
+            month: '2026-02',
+            paymentStatus: 'PAID',
+            employeeName: 'Nguyễn An',
+        }),
+        personalPayroll({
+            payrollId: 23,
+            employeeId: 42,
+            month: '2026-01',
+            paymentStatus: 'DRAFT',
+            employeeName: 'Nguyễn An',
+        }),
+    ]
+    database.details = [
+        {
+            payroll_id: 21,
+            item_name: 'Lương giờ thường',
+            item_type: 'INCOME',
+            amount: '500000.00',
+            description: 'Lương theo giờ đã chốt.',
+        },
+        {
+            payroll_id: 22,
+            item_name: 'Thông tin nhân viên khác',
+            item_type: 'INCOME',
+            amount: '900000.00',
+            description: 'Không được trả về.',
+        },
+    ]
+    const token = createToken('EMPLOYEE', 4)
+    const headers = { authorization: `Bearer ${token}` }
+
+    const periodsResponse = await fetch(`${baseUrl}/api/payrolls/me`, { headers })
+    assert.equal(periodsResponse.status, 200)
+    const periodsBody = await periodsResponse.json()
+    assert.deepEqual(
+        periodsBody.data.periods.map((period) => period.month),
+        ['2026-03', '2026-02'],
+    )
+
+    const payslipResponse = await fetch(
+        `${baseUrl}/api/payrolls/me?month=2026-03`,
+        { headers },
+    )
+    assert.equal(payslipResponse.status, 200)
+    const body = await payslipResponse.json()
+    assert.equal(body.data.payslip.employee_name, 'Nguyễn An')
+    assert.equal(body.data.payslip.net_salary, 490000)
+    assert.deepEqual(
+        body.data.payslip.details.map((detail) => detail.item_name),
+        ['Lương giờ thường'],
+    )
+    assert.equal('employee_id' in body.data.payslip, false)
+    assert.equal('finalized_by' in body.data.payslip, false)
+    assert.equal('calculation_snapshot' in body.data.payslip, false)
+    assert.equal('review_warnings' in body.data.payslip, false)
+    assert.equal(database.personalPayslipQuery.params[0], 4)
+    assert.match(database.personalPayslipQuery.sql, /e\.user_id = \?/)
+
+    const paidPayslipResponse = await fetch(
+        `${baseUrl}/api/payrolls/me?month=2026-02`,
+        { headers },
+    )
+    assert.equal(paidPayslipResponse.status, 200)
+    assert.equal(
+        (await paidPayslipResponse.json()).data.payslip.payment_status,
+        'PAID',
+    )
+})
+
+test('employee cannot choose another employee identity in payslip requests', async () => {
+    setEmployeeTestUsers()
+    users.set(4, {
+        user_id: 4,
+        username: 'test-4',
+        role: 'EMPLOYEE',
+        account_status: 'ACTIVE',
+    })
+
+    const response = await fetch(
+        `${baseUrl}/api/payrolls/me?month=2026-03&employee_id=43`,
+        { headers: { authorization: `Bearer ${createToken('EMPLOYEE', 4)}` } },
+    )
+    assert.equal(response.status, 400)
+})
+
+test('draft and missing payslips are not exposed to employees', async () => {
+    setEmployeeTestUsers()
+    users.set(4, {
+        user_id: 4,
+        username: 'test-4',
+        role: 'EMPLOYEE',
+        account_status: 'ACTIVE',
+    })
+    database.payrolls = [
+        personalPayroll({
+            payrollId: 24,
+            employeeId: 42,
+            month: '2026-03',
+            paymentStatus: 'DRAFT',
+            employeeName: 'Nguyễn An',
+        }),
+    ]
+    database.details = []
+    const headers = { authorization: `Bearer ${createToken('EMPLOYEE', 4)}` }
+
+    const periodsResponse = await fetch(`${baseUrl}/api/payrolls/me`, { headers })
+    assert.equal(periodsResponse.status, 200)
+    assert.deepEqual((await periodsResponse.json()).data.periods, [])
+
+    const draftResponse = await fetch(
+        `${baseUrl}/api/payrolls/me?month=2026-03`,
+        { headers },
+    )
+    assert.equal(draftResponse.status, 404)
+    assert.equal(
+        (await draftResponse.json()).message,
+        'Không tìm thấy phiếu lương đã chốt cho kỳ này.',
+    )
+})
+
+test('personal payslips require authentication, employee role, and a valid period', async () => {
+    setEmployeeTestUsers()
+    users.set(6, {
+        user_id: 6,
+        username: 'test-6',
+        role: 'MANAGER',
+        account_status: 'ACTIVE',
+    })
+    users.set(7, {
+        user_id: 7,
+        username: 'test-7',
+        role: 'ADMIN',
+        account_status: 'ACTIVE',
+    })
+    assert.equal((await fetch(`${baseUrl}/api/payrolls/me`)).status, 401)
+
+    for (const [userId, role] of [[6, 'MANAGER'], [7, 'ADMIN']]) {
+        const response = await fetch(`${baseUrl}/api/payrolls/me`, {
+            headers: { authorization: `Bearer ${createToken(role, userId)}` },
+        })
+        assert.equal(response.status, 403)
+    }
+
+    const invalidPeriod = await fetch(
+        `${baseUrl}/api/payrolls/me?month=not-a-month`,
+        { headers: { authorization: `Bearer ${createToken('EMPLOYEE', 4)}` } },
+    )
+    assert.equal(invalidPeriod.status, 400)
+
+    const currentParts = Object.fromEntries(
+        new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Ho_Chi_Minh',
+            year: 'numeric',
+            month: '2-digit',
+        }).formatToParts(new Date()).map((part) => [part.type, part.value]),
+    )
+    const nextMonthDate = new Date(
+        Date.UTC(Number(currentParts.year), Number(currentParts.month), 1),
+    )
+    const futureMonth = `${nextMonthDate.getUTCFullYear()}-${String(
+        nextMonthDate.getUTCMonth() + 1,
+    ).padStart(2, '0')}`
+    const unendedPeriod = await fetch(
+        `${baseUrl}/api/payrolls/me?month=${futureMonth}`,
+        { headers: { authorization: `Bearer ${createToken('EMPLOYEE', 4)}` } },
+    )
+    assert.equal(unendedPeriod.status, 400)
 })

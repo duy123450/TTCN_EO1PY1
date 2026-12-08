@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import api from '../api/axios'
+import EmployeePayslip from './EmployeePayslip'
 import ManagerPayroll from './ManagerPayroll'
 import {
   dummyEmployeeData,
@@ -543,7 +544,9 @@ const PayrollStatus = ({ employeePayroll }) => (
 
 const Payroll = () => {
   const { role } = useOutletContext()
-  return role === 'MANAGER' ? <ManagerPayroll /> : <PayrollPreview />
+  if (role === 'MANAGER') return <ManagerPayroll />
+  if (role === 'EMPLOYEE') return <EmployeePayslip />
+  return <PayrollPreview />
 }
 
 export default Payroll
