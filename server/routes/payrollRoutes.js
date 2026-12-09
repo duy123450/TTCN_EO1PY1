@@ -16,6 +16,7 @@ import {
 import {
     createPayrollDrafts,
     finalizePayrollMonth,
+    getPayrollHistory,
     getPersonalPayslips,
     getPayrolls,
     updatePayrollAdjustments,
@@ -62,6 +63,14 @@ router.get(
 router.use(authorizeRoles('MANAGER'))
 
 router.get('/', validateList, getPayrolls)
+router.get(
+    '/:id/history',
+    validateRequest(
+        { params: payrollIdParamsSchema },
+        { message: 'Mã bảng lương không hợp lệ.', includeErrors: false },
+    ),
+    getPayrollHistory,
+)
 router.post('/drafts', validateDraft, createPayrollDrafts)
 router.put('/:id/adjustments', validateAdjustments, updatePayrollAdjustments)
 router.post('/:month/finalize', validateFinalize, finalizePayrollMonth)
