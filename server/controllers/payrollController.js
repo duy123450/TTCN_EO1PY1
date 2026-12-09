@@ -9,6 +9,10 @@ import {
 
 const payrollLockName = 'crane_tea_payroll_write'
 const MAX_DATABASE_CENTS = 999999999999n
+const payrollHistoryActions = [
+    'PAYROLL_ADJUSTMENTS_UPDATED',
+    'PAYROLL_FINALIZED',
+]
 
 const sendDatabaseError = (res, message, error) => {
     console.error(`${message}:`, error.message)
@@ -193,6 +197,65 @@ const getPayrolls = async (req, res) => {
         })
     } catch (error) {
         return sendDatabaseError(res, 'Failed to retrieve payrolls', error)
+    }
+}
+
+const getPayrollHistory = async (req, res) => {
+    const payrollId = req.validated.params.id
+    try {
+        const [payrolls] = await pool.execute(
+            `SELECT p.payroll_id,
+                    DATE_FORMAT(p.period_start, '%Y-%m-%d') AS period_start,
+                    DATE_FORMAT(p.period_end, '%Y-%m-%d') AS period_end
+             FROM PAYROLLS p
+             WHERE p.payroll_id = ?
+             LIMIT 1`,
+            [payrollId],
+        )
+        const payroll = payrolls[0]
+        if (!payroll) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy bảng lương.',
+            })
+        }
+
+        const [records] = await pool.execute(
+            `SELECT l.log_id, l.entity_id AS payroll_id, l.action,
+                    l.old_value, l.new_value,
+                    DATE_FORMAT(l.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                    l.user_id AS actor_user_id, u.username AS actor_username
+             FROM ACTIVITY_LOGS l
+             LEFT JOIN USERS u ON u.user_id = l.user_id
+             WHERE l.entity_type = 'PAYROLL'
+               AND l.entity_id = ?
+               AND l.action IN (?, ?)
+             ORDER BY l.created_at ASC, l.log_id ASC`,
+            [payrollId, ...payrollHistoryActions],
+        )
+
+        return res.json({
+            success: true,
+            data: {
+                payroll_id: Number(payroll.payroll_id),
+                period_start: payroll.period_start,
+                period_end: payroll.period_end,
+                history: records.map((record) => ({
+                    log_id: Number(record.log_id),
+                    payroll_id: Number(record.payroll_id),
+                    action: record.action,
+                    old_value: parseJson(record.old_value, null),
+                    new_value: parseJson(record.new_value, null),
+                    created_at: record.created_at,
+                    actor: {
+                        user_id: Number(record.actor_user_id),
+                        username: record.actor_username,
+                    },
+                })),
+            },
+        })
+    } catch (error) {
+        return sendDatabaseError(res, 'Failed to retrieve payroll history', error)
     }
 }
 
@@ -823,6 +886,7 @@ const finalizePayrollMonth = async (req, res) => {
 export {
     createPayrollDrafts,
     finalizePayrollMonth,
+    getPayrollHistory,
     getPersonalPayslips,
     getPayrolls,
     updatePayrollAdjustments,

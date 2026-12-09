@@ -16,6 +16,7 @@ const users = new Map()
 const database = {
     payrolls: [],
     details: [],
+    activityLogs: [],
     employeeAccounts: [],
     personalPayslipQuery: null,
     attendanceRecords: [{
@@ -176,7 +177,19 @@ const fakeConnection = () => {
                 })
                 return [{ affectedRows: 1 }, []]
             }
-            if (query.startsWith('INSERT INTO ACTIVITY_LOGS')) return [{ affectedRows: 1 }, []]
+            if (query.startsWith('INSERT INTO ACTIVITY_LOGS')) {
+                database.activityLogs.push({
+                    log_id: database.activityLogs.length + 1,
+                    user_id: params[0],
+                    action: params[1],
+                    entity_type: 'PAYROLL',
+                    entity_id: params[2],
+                    old_value: params[3],
+                    new_value: params[4],
+                    created_at: '2026-04-01 12:00:00',
+                })
+                return [{ affectedRows: 1 }, []]
+            }
             if (query.startsWith('SELECT payroll_id, employee_id, period_start')) {
                 return [
                     database.payrolls.filter(
@@ -229,7 +242,38 @@ before(async () => {
             const user = users.get(Number(params[0]))
             return [[user].filter(Boolean), []]
         }
+        if (/FROM ACTIVITY_LOGS l/i.test(sql)) {
+            const actions = params.slice(1)
+            return [
+                database.activityLogs
+                    .filter(
+                        (item) =>
+                            item.entity_type === 'PAYROLL' &&
+                            item.entity_id === Number(params[0]) &&
+                            actions.includes(item.action),
+                    )
+                    .map((item) => ({
+                        ...item,
+                        actor_user_id: item.user_id,
+                        actor_username: users.get(item.user_id)?.username ?? null,
+                    }))
+                    .sort((left, right) => left.log_id - right.log_id),
+                [],
+            ]
+        }
         if (/FROM PAYROLLS p/i.test(sql)) {
+            if (sql.includes('p.payroll_id = ?')) {
+                return [
+                    database.payrolls
+                        .filter((item) => item.payroll_id === Number(params[0]))
+                        .map((item) => ({
+                            payroll_id: item.payroll_id,
+                            period_start: item.period_start,
+                            period_end: item.period_end,
+                        })),
+                    [],
+                ]
+            }
             if (sql.includes('e.user_id = ?')) {
                 database.personalPayslipQuery = { sql, params }
                 const employee = database.employeeAccounts.find(
@@ -353,6 +397,148 @@ test('payroll routes require authentication and validate month input', async () 
         body: JSON.stringify({ month: 'not-a-month' }),
     })
     assert.equal(invalidMonth.status, 400)
+})
+
+test('MANAGER can retrieve adjustment and finalization history for one payroll', async () => {
+    users.set(1, {
+        user_id: 1,
+        username: 'test-1',
+        role: 'MANAGER',
+        account_status: 'ACTIVE',
+    })
+    database.payrolls = [
+        {
+            payroll_id: 19,
+            period_start: '2026-03-01',
+            period_end: '2026-03-31',
+        },
+        {
+            payroll_id: 20,
+            period_start: '2026-03-01',
+            period_end: '2026-03-31',
+        },
+    ]
+    database.activityLogs = [
+        {
+            log_id: 20,
+            user_id: 1,
+            entity_type: 'PAYROLL',
+            entity_id: 19,
+            action: 'PAYROLL_ADJUSTMENTS_UPDATED',
+            old_value: JSON.stringify({
+                adjustments: [],
+                gross_salary: 23000,
+                total_deductions: 0,
+                net_salary: 23000,
+            }),
+            new_value: JSON.stringify({
+                adjustments: [{
+                    item_name: 'Phụ cấp',
+                    item_type: 'INCOME',
+                    amount: 1000,
+                    description: 'Đã duyệt',
+                }],
+                gross_salary: 24000,
+                total_deductions: 0,
+                net_salary: 24000,
+            }),
+            created_at: '2026-04-01 10:00:00',
+        },
+        {
+            log_id: 21,
+            user_id: 1,
+            entity_type: 'PAYROLL',
+            entity_id: 19,
+            action: 'PAYROLL_FINALIZED',
+            old_value: JSON.stringify({ payment_status: 'DRAFT' }),
+            new_value: JSON.stringify({
+                payment_status: 'FINALIZED',
+                gross_salary: 24000,
+                total_deductions: 0,
+                net_salary: 24000,
+            }),
+            created_at: '2026-04-01 12:00:00',
+        },
+        {
+            log_id: 22,
+            user_id: 1,
+            entity_type: 'PAYROLL',
+            entity_id: 20,
+            action: 'PAYROLL_FINALIZED',
+            old_value: JSON.stringify({ payment_status: 'DRAFT' }),
+            new_value: JSON.stringify({ payment_status: 'FINALIZED' }),
+            created_at: '2026-04-01 13:00:00',
+        },
+        {
+            log_id: 23,
+            user_id: 1,
+            entity_type: 'PAYROLL',
+            entity_id: 19,
+            action: 'PAYROLL_DRAFT_CREATED',
+            old_value: null,
+            new_value: JSON.stringify({ gross_salary: 23000 }),
+            created_at: '2026-04-01 09:00:00',
+        },
+    ]
+
+    const response = await fetch(`${baseUrl}/api/payrolls/19/history`, {
+        headers: { authorization: `Bearer ${createToken('MANAGER', 1)}` },
+    })
+    const body = await response.json()
+
+    assert.equal(response.status, 200)
+    assert.equal(body.data.payroll_id, 19)
+    assert.equal(body.data.period_start, '2026-03-01')
+    assert.deepEqual(
+        body.data.history.map((item) => item.action),
+        ['PAYROLL_ADJUSTMENTS_UPDATED', 'PAYROLL_FINALIZED'],
+    )
+    assert.equal(body.data.history[0].actor.username, 'test-1')
+    assert.equal(body.data.history[0].created_at, '2026-04-01 10:00:00')
+    assert.equal(body.data.history[0].old_value.gross_salary, 23000)
+    assert.equal(body.data.history[0].new_value.adjustments[0].description, 'Đã duyệt')
+    assert.equal(body.data.history[1].new_value.payment_status, 'FINALIZED')
+})
+
+test('payroll history denies non-managers and unauthenticated callers', async () => {
+    const unauthenticated = await fetch(`${baseUrl}/api/payrolls/19/history`)
+    assert.equal(unauthenticated.status, 401)
+
+    for (const [userId, role] of [[2, 'EMPLOYEE'], [3, 'ADMIN']]) {
+        users.set(userId, {
+            user_id: userId,
+            username: `test-${userId}`,
+            role,
+            account_status: 'ACTIVE',
+        })
+        const response = await fetch(`${baseUrl}/api/payrolls/19/history`, {
+            headers: { authorization: `Bearer ${createToken(role, userId)}` },
+        })
+        assert.equal(response.status, 403)
+    }
+})
+
+test('payroll history distinguishes unknown payrolls from empty history', async () => {
+    users.set(1, {
+        user_id: 1,
+        username: 'test-1',
+        role: 'MANAGER',
+        account_status: 'ACTIVE',
+    })
+    database.payrolls = [{
+        payroll_id: 19,
+        period_start: '2026-03-01',
+        period_end: '2026-03-31',
+    }]
+    database.activityLogs = []
+    const headers = { authorization: `Bearer ${createToken('MANAGER', 1)}` }
+
+    const empty = await fetch(`${baseUrl}/api/payrolls/19/history`, { headers })
+    assert.equal(empty.status, 200)
+    assert.deepEqual((await empty.json()).data.history, [])
+
+    const unknown = await fetch(`${baseUrl}/api/payrolls/999/history`, { headers })
+    assert.equal(unknown.status, 404)
 })
 
 test('includes missing-check-in attendance in the selected payroll period', async () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '../api/axios'
 import ManagerPayroll from './ManagerPayroll'
@@ -62,6 +62,27 @@ const draftResponse = (payroll = draftPayroll) => ({
   payrolls: [payroll],
 })
 
+const payrollHistoryResponse = (itemName, logId) => ({
+  data: {
+    data: {
+      history: [{
+        log_id: logId,
+        action: 'PAYROLL_ADJUSTMENTS_UPDATED',
+        created_at: '2026-04-01 10:00:00',
+        actor: { username: 'test-manager' },
+        old_value: null,
+        new_value: {
+          adjustments: [{
+            item_name: itemName,
+            item_type: 'INCOME',
+            amount: 1000,
+          }],
+        },
+      }],
+    },
+  },
+})
+
 beforeEach(() => {
   api.get.mockReset().mockResolvedValue({ data: { data: null } })
   api.post.mockReset()
@@ -93,6 +114,198 @@ describe('manager payroll page', () => {
           element.textContent.includes(label),
       )).toBeTruthy()
     }
+  })
+
+  it('loads and displays adjustment and finalization history for a payroll', async () => {
+    api.get
+      .mockResolvedValueOnce({ data: { data: draftResponse() } })
+      .mockResolvedValueOnce({
+        data: {
+          data: {
+            payroll_id: 7,
+            period_start: '2026-03-01',
+            period_end: '2026-03-31',
+            history: [
+              {
+                log_id: 20,
+                action: 'PAYROLL_ADJUSTMENTS_UPDATED',
+                created_at: '2026-04-01 10:00:00',
+                actor: { username: 'test-manager' },
+                old_value: {
+                  adjustments: [],
+                  gross_salary: 23000,
+                  total_deductions: 0,
+                  net_salary: 23000,
+                },
+                new_value: {
+                  adjustments: [{
+                    item_name: 'Phụ cấp',
+                    item_type: 'INCOME',
+                    amount: 1000,
+                    description: 'Đã duyệt',
+                  }],
+                  gross_salary: 24000,
+                  total_deductions: 0,
+                  net_salary: 24000,
+                },
+              },
+              {
+                log_id: 21,
+                action: 'PAYROLL_FINALIZED',
+                created_at: '2026-04-01 12:00:00',
+                actor: { username: 'test-manager' },
+                old_value: { payment_status: 'DRAFT' },
+                new_value: {
+                  payment_status: 'FINALIZED',
+                  gross_salary: 24000,
+                  total_deductions: 0,
+                  net_salary: 24000,
+                },
+              },
+            ],
+          },
+        },
+      })
+    render(<ManagerPayroll />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem lịch sử bảng lương' }))
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenLastCalledWith('/payrolls/7/history')
+    })
+    expect(await screen.findByText('Điều chỉnh bảng lương')).toBeTruthy()
+    expect(screen.getByText('Chốt bảng lương')).toBeTruthy()
+    const adjustmentHistoryItem = screen
+      .getAllByRole('listitem')
+      .find((element) => element.textContent.includes('Phụ cấp'))
+    expect(adjustmentHistoryItem?.textContent).toContain('Đã duyệt')
+    expect(screen.getAllByText(
+      (_, element) =>
+        element?.tagName === 'P' &&
+        element.textContent.includes('test-manager'),
+    )).toHaveLength(2)
+    expect(screen.getByText('Trạng thái: Đã chốt')).toBeTruthy()
+    expect(screen.getByText(
+      (_, element) =>
+        element?.tagName === 'P' &&
+        element.textContent.includes('2026-04-01 10:00:00'),
+    )).toBeTruthy()
+  })
+
+  it('shows loading and empty states for payroll history', async () => {
+    let resolveHistory
+    api.get
+      .mockResolvedValueOnce({ data: { data: draftResponse() } })
+      .mockReturnValueOnce(new Promise((resolve) => { resolveHistory = resolve }))
+    render(<ManagerPayroll />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem lịch sử bảng lương' }))
+    expect(await screen.findByText('Đang tải lịch sử bảng lương…')).toBeTruthy()
+    resolveHistory({ data: { data: { history: [] } } })
+    expect(
+      await screen.findByText('Chưa có lịch sử điều chỉnh hoặc chốt bảng lương.'),
+    ).toBeTruthy()
+  })
+
+  it('shows history loading errors and allows retrying', async () => {
+    api.get
+      .mockResolvedValueOnce({ data: { data: draftResponse() } })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ data: { data: { history: [] } } })
+    render(<ManagerPayroll />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem lịch sử bảng lương' }))
+    expect(
+      await screen.findByText('Không thể tải lịch sử bảng lương. Vui lòng thử lại.'),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Thử tải lại' }))
+    expect(
+      await screen.findByText('Chưa có lịch sử điều chỉnh hoặc chốt bảng lương.'),
+    ).toBeTruthy()
+    expect(api.get).toHaveBeenLastCalledWith('/payrolls/7/history')
+  })
+
+  it('keeps the newest history response when same-payroll requests resolve out of order', async () => {
+    let resolveOlderRequest
+    let resolveRefreshRequest
+    api.get
+      .mockResolvedValueOnce({ data: { data: draftResponse() } })
+      .mockReturnValueOnce(new Promise((resolve) => { resolveOlderRequest = resolve }))
+      .mockReturnValueOnce(new Promise((resolve) => { resolveRefreshRequest = resolve }))
+    api.put.mockResolvedValue({ data: { data: draftPayroll } })
+    render(<ManagerPayroll />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem lịch sử bảng lương' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu điều chỉnh' }))
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3))
+
+    resolveRefreshRequest(payrollHistoryResponse('Bản ghi mới', 32))
+    await waitFor(() => {
+      expect(screen.getAllByRole('listitem').some((item) =>
+        item.textContent.includes('Bản ghi mới'),
+      )).toBe(true)
+    })
+
+    await act(async () => {
+      resolveOlderRequest(payrollHistoryResponse('Bản ghi cũ', 31))
+      await Promise.resolve()
+    })
+    expect(screen.getAllByRole('listitem').some((item) =>
+      item.textContent.includes('Bản ghi mới'),
+    )).toBe(true)
+    expect(screen.getAllByRole('listitem').some((item) =>
+      item.textContent.includes('Bản ghi cũ'),
+    )).toBe(false)
+  })
+
+  it('keeps history results isolated when requests for different payrolls overlap', async () => {
+    let resolveFirstPayroll
+    let resolveSecondPayroll
+    const secondPayroll = {
+      ...draftPayroll,
+      payroll_id: 8,
+      employee_id: 43,
+      employee_name: 'Trần Bình',
+    }
+    api.get
+      .mockResolvedValueOnce({
+        data: {
+          data: {
+            ...draftResponse(),
+            payrolls: [draftPayroll, secondPayroll],
+          },
+        },
+      })
+      .mockReturnValueOnce(new Promise((resolve) => { resolveFirstPayroll = resolve }))
+      .mockReturnValueOnce(new Promise((resolve) => { resolveSecondPayroll = resolve }))
+    render(<ManagerPayroll />)
+
+    const historyButtons = await screen.findAllByRole('button', {
+      name: 'Xem lịch sử bảng lương',
+    })
+    fireEvent.click(historyButtons[0])
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/payrolls/7/history'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lịch sử bảng lương' }))
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/payrolls/8/history'))
+
+    resolveSecondPayroll(payrollHistoryResponse('Lịch sử bảng lương 8', 42))
+    await waitFor(() => {
+      expect(screen.getAllByRole('listitem').some((item) =>
+        item.textContent.includes('Lịch sử bảng lương 8'),
+      )).toBe(true)
+    })
+    await act(async () => {
+      resolveFirstPayroll(payrollHistoryResponse('Lịch sử bảng lương 7', 41))
+      await Promise.resolve()
+    })
+
+    expect(screen.getAllByRole('listitem').some((item) =>
+      item.textContent.includes('Lịch sử bảng lương 8'),
+    )).toBe(true)
+    expect(screen.getAllByRole('listitem').some((item) =>
+      item.textContent.includes('Lịch sử bảng lương 7'),
+    )).toBe(false)
   })
 
   it('shows loading and empty states, then creates a draft from the selected month', async () => {

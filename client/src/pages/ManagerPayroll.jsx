@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api from '../api/axios'
 import { getUserFacingApiError } from '../utils/uiText'
 
@@ -47,6 +47,65 @@ const detailSourceLabels = {
   LEGACY_UNKNOWN: 'Nguồn chưa xác định',
 }
 
+const payrollHistoryActionLabels = {
+  PAYROLL_ADJUSTMENTS_UPDATED: 'Điều chỉnh bảng lương',
+  PAYROLL_FINALIZED: 'Chốt bảng lương',
+}
+
+const historyAmountLabels = {
+  gross_salary: 'Tổng thu nhập',
+  total_deductions: 'Tổng khấu trừ',
+  net_salary: 'Thực nhận',
+}
+
+const payrollStatusLabels = {
+  DRAFT: 'Bản nháp',
+  FINALIZED: 'Đã chốt',
+  PAID: 'Đã thanh toán',
+}
+
+const HistorySnapshot = ({ title, value }) => (
+  <div className='rounded-md bg-background p-3'>
+    <h5 className='mb-2 font-medium text-text-primary'>{title}</h5>
+    {!value ? (
+      <p className='text-xs text-text-secondary'>Không có dữ liệu.</p>
+    ) : (
+      <div className='space-y-2 text-xs text-text-secondary'>
+        {Object.entries(historyAmountLabels).map(([field, label]) =>
+          value[field] == null ? null : (
+            <p key={field}>
+              {label}: {formatCurrency(value[field])}
+            </p>
+          ),
+        )}
+        {value.payment_status && (
+          <p>
+            Trạng thái: {payrollStatusLabels[value.payment_status] ?? value.payment_status}
+          </p>
+        )}
+        {Array.isArray(value.adjustments) && (
+          <div>
+            <p className='font-medium text-text-primary'>Các khoản điều chỉnh</p>
+            {value.adjustments.length === 0 ? (
+              <p>Không có khoản điều chỉnh.</p>
+            ) : (
+              <ul className='mt-1 list-disc space-y-1 pl-4'>
+                {value.adjustments.map((item, index) => (
+                  <li key={`${item.detail_id ?? item.item_name}-${index}`}>
+                    {item.item_name} · {item.item_type === 'INCOME' ? 'Thu nhập' : 'Khấu trừ'}
+                    {' · '}{formatCurrency(item.amount)}
+                    {item.description ? ` · ${item.description}` : ''}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+)
+
 const initialAdjustments = (payrolls) =>
   Object.fromEntries(
     payrolls.map((payroll) => [
@@ -71,6 +130,13 @@ const ManagerPayroll = () => {
     error: '',
   })
   const [adjustments, setAdjustments] = useState({})
+  const [payrollHistoryState, setPayrollHistoryState] = useState({
+    byPayrollId: {},
+    loadingByPayrollId: {},
+    errorsByPayrollId: {},
+  })
+  const payrollHistoryRequestVersions = useRef({})
+  const [openHistoryPayrollId, setOpenHistoryPayrollId] = useState(null)
   const [working, setWorking] = useState(false)
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')
@@ -78,6 +144,65 @@ const ManagerPayroll = () => {
   const loading = payrollState.month !== month
   const payrollData = loading ? null : payrollState.data
   const loadError = loading ? '' : payrollState.error
+
+  const loadPayrollHistory = async (payrollId) => {
+    const key = String(payrollId)
+    const requestVersion = (payrollHistoryRequestVersions.current[key] ?? 0) + 1
+    payrollHistoryRequestVersions.current[key] = requestVersion
+    setPayrollHistoryState((current) => {
+      if (payrollHistoryRequestVersions.current[key] !== requestVersion) {
+        return current
+      }
+      return {
+        ...current,
+        loadingByPayrollId: { ...current.loadingByPayrollId, [key]: true },
+        errorsByPayrollId: { ...current.errorsByPayrollId, [key]: '' },
+      }
+    })
+    try {
+      const response = await api.get(`/payrolls/${payrollId}/history`)
+      const history = response?.data?.data?.history
+      if (!Array.isArray(history)) {
+        throw new Error('Dữ liệu lịch sử bảng lương không hợp lệ.')
+      }
+      setPayrollHistoryState((current) => {
+        if (payrollHistoryRequestVersions.current[key] !== requestVersion) {
+          return current
+        }
+        return {
+          ...current,
+          byPayrollId: { ...current.byPayrollId, [key]: history },
+          loadingByPayrollId: { ...current.loadingByPayrollId, [key]: false },
+        }
+      })
+    } catch (error) {
+      setPayrollHistoryState((current) => {
+        if (payrollHistoryRequestVersions.current[key] !== requestVersion) {
+          return current
+        }
+        return {
+          ...current,
+          loadingByPayrollId: { ...current.loadingByPayrollId, [key]: false },
+          errorsByPayrollId: {
+            ...current.errorsByPayrollId,
+            [key]: getUserFacingApiError(
+              error,
+              'Không thể tải lịch sử bảng lương. Vui lòng thử lại.',
+            ),
+          },
+        }
+      })
+    }
+  }
+
+  const togglePayrollHistory = (payrollId) => {
+    if (openHistoryPayrollId === payrollId) {
+      setOpenHistoryPayrollId(null)
+      return
+    }
+    setOpenHistoryPayrollId(payrollId)
+    void loadPayrollHistory(payrollId)
+  }
 
   useEffect(() => {
     let active = true
@@ -186,6 +311,9 @@ const ManagerPayroll = () => {
       }
       updatePayroll(payroll)
       setSuccess(`Đã lưu điều chỉnh cho ${payroll.employee_name}.`)
+      if (openHistoryPayrollId === payrollId) {
+        await loadPayrollHistory(payrollId)
+      }
     } catch (error) {
       setActionError(
         getUserFacingApiError(error, 'Không thể lưu điều chỉnh. Vui lòng thử lại.'),
@@ -210,6 +338,9 @@ const ManagerPayroll = () => {
       setPayrollState({ month, data, error: '' })
       setAdjustments(initialAdjustments(data.payrolls))
       setSuccess('Đã chốt bảng lương. Lịch sử kỳ lương này không thể chỉnh sửa.')
+      if (openHistoryPayrollId !== null) {
+        await loadPayrollHistory(openHistoryPayrollId)
+      }
     } catch (error) {
       setActionError(
         getUserFacingApiError(error, 'Không thể chốt bảng lương. Vui lòng rà soát và thử lại.'),
@@ -371,6 +502,88 @@ const ManagerPayroll = () => {
                     {payroll.payment_status === 'FINALIZED' ? 'Đã chốt' : 'Bản nháp'}
                   </span>
                 </header>
+
+                <section className='border-b border-border pb-4'>
+                  <button
+                    type='button'
+                    className='btn-secondary px-3 py-1.5 text-sm'
+                    aria-expanded={openHistoryPayrollId === payroll.payroll_id}
+                    onClick={() => togglePayrollHistory(payroll.payroll_id)}
+                  >
+                    {openHistoryPayrollId === payroll.payroll_id
+                      ? 'Ẩn lịch sử bảng lương'
+                      : 'Xem lịch sử bảng lương'}
+                  </button>
+                  {openHistoryPayrollId === payroll.payroll_id && (() => {
+                    const key = String(payroll.payroll_id)
+                    const historyLoading =
+                      payrollHistoryState.loadingByPayrollId[key]
+                    const historyError =
+                      payrollHistoryState.errorsByPayrollId[key]
+                    const history = payrollHistoryState.byPayrollId[key]
+
+                    if (historyLoading) {
+                      return (
+                        <p role='status' className='mt-3 text-sm text-text-secondary'>
+                          Đang tải lịch sử bảng lương…
+                        </p>
+                      )
+                    }
+                    if (historyError) {
+                      return (
+                        <div className='mt-3 space-y-2'>
+                          <p role='alert' className='text-sm text-rose-700'>
+                            {historyError}
+                          </p>
+                          <button
+                            type='button'
+                            className='btn-secondary px-3 py-1.5 text-sm'
+                            onClick={() => void loadPayrollHistory(payroll.payroll_id)}
+                          >
+                            Thử tải lại
+                          </button>
+                        </div>
+                      )
+                    }
+                    if (!history || history.length === 0) {
+                      return (
+                        <p className='mt-3 text-sm text-text-secondary'>
+                          Chưa có lịch sử điều chỉnh hoặc chốt bảng lương.
+                        </p>
+                      )
+                    }
+                    return (
+                      <ol className='mt-3 space-y-3'>
+                        {history.map((event) => (
+                          <li
+                            key={event.log_id}
+                            className='space-y-3 rounded-lg border border-border p-3'
+                          >
+                            <div>
+                              <p className='font-medium text-text-primary'>
+                                {payrollHistoryActionLabels[event.action] ?? event.action}
+                              </p>
+                              <p className='text-xs text-text-secondary'>
+                                {event.actor?.username ?? 'Tài khoản không xác định'}
+                                {' · '}{event.created_at ?? '—'}
+                              </p>
+                            </div>
+                            <div className='grid gap-3 sm:grid-cols-2'>
+                              <HistorySnapshot
+                                title='Trước thay đổi'
+                                value={event.old_value}
+                              />
+                              <HistorySnapshot
+                                title='Sau thay đổi'
+                                value={event.new_value}
+                              />
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    )
+                  })()}
+                </section>
 
                 <dl className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
                   <Summary label='Giờ làm thường' value={formatHours(payroll.total_working_minutes)} />
