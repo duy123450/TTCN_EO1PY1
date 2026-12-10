@@ -4,6 +4,10 @@ import {
     calculatePayrollDrafts,
     createPayrollPeriod,
 } from './payrollCalculation.js'
+import {
+    parseVietnamLocalDateTime,
+    toUtcMysqlDateTime,
+} from '../utils/overtimeTime.js'
 
 const period = createPayrollPeriod('2026-03')
 
@@ -56,17 +60,24 @@ const calculate = ({
     attendanceRecords = [attendance()],
     overtimeRecords = [],
     salaryConfigs = [config()],
+    period: payrollPeriod = period,
 } = {}) =>
     calculatePayrollDrafts({
         employees,
         attendanceRecords,
         overtimeRecords,
         salaryConfigs,
-        period,
+        period: payrollPeriod,
     })
 
 const hasWarning = (payroll, code) =>
     payroll.warnings.some((warning) => warning.code === code)
+
+const storedOvertimeTimestamp = (value) => {
+    const parsed = parseVietnamLocalDateTime(value)
+    assert.ok(parsed, `Expected a valid Vietnam-local timestamp: ${value}`)
+    return toUtcMysqlDateTime(parsed)
+}
 
 test('calendar payroll period is full month and payday is the fifth of the next month', () => {
     assert.deepEqual(
@@ -355,6 +366,147 @@ test('does not count approved overtime without complete reviewer confirmation', 
     assert.equal(payroll.confirmed_overtime_minutes, 0)
     assert.equal(payroll.gross_salary, '23000.00')
     assert.ok(hasWarning(payroll, 'OVERTIME_REVIEW'))
+})
+
+test('allocates only chronologically confirmed overtime minutes to each monthly period', () => {
+    const spanningMonthEnd = {
+        start_time: storedOvertimeTimestamp('2026-03-31T23:00:00'),
+        end_time: storedOvertimeTimestamp('2026-04-01T01:00:00'),
+        confirmed_minutes: 120,
+    }
+    const spanningMonthStart = {
+        start_time: storedOvertimeTimestamp('2026-02-28T23:00:00'),
+        end_time: storedOvertimeTimestamp('2026-03-01T01:00:00'),
+        confirmed_minutes: 120,
+    }
+    const cases = [
+        {
+            month: '2026-03',
+            record: {
+                start_time: storedOvertimeTimestamp('2026-03-10T10:00:00'),
+                end_time: storedOvertimeTimestamp('2026-03-10T11:00:00'),
+                confirmed_minutes: 60,
+            },
+            expected: 60,
+        },
+        {
+            month: '2026-03',
+            record: {
+                start_time: storedOvertimeTimestamp('2026-04-02T10:00:00'),
+                end_time: storedOvertimeTimestamp('2026-04-02T11:00:00'),
+                confirmed_minutes: 60,
+            },
+            expected: 0,
+        },
+        {
+            month: '2026-03',
+            record: spanningMonthEnd,
+            expected: 60,
+        },
+        {
+            month: '2026-04',
+            record: spanningMonthEnd,
+            expected: 60,
+        },
+        {
+            month: '2026-02',
+            record: spanningMonthStart,
+            expected: 60,
+        },
+        {
+            month: '2026-03',
+            record: spanningMonthStart,
+            expected: 60,
+        },
+        {
+            month: '2026-03',
+            record: {
+                start_time: storedOvertimeTimestamp('2026-03-31T23:00:00'),
+                end_time: storedOvertimeTimestamp('2026-04-01T00:00:00'),
+                confirmed_minutes: 60,
+            },
+            expected: 60,
+        },
+        {
+            month: '2026-04',
+            record: {
+                start_time: storedOvertimeTimestamp('2026-03-31T23:00:00'),
+                end_time: storedOvertimeTimestamp('2026-04-01T00:00:00'),
+                confirmed_minutes: 60,
+            },
+            expected: 0,
+        },
+        {
+            month: '2026-03',
+            record: {
+                start_time: storedOvertimeTimestamp('2026-03-31T23:30:00'),
+                end_time: storedOvertimeTimestamp('2026-04-01T00:30:00'),
+                confirmed_minutes: 30,
+            },
+            expected: 30,
+        },
+        {
+            month: '2026-04',
+            record: {
+                start_time: storedOvertimeTimestamp('2026-03-31T23:30:00'),
+                end_time: storedOvertimeTimestamp('2026-04-01T00:30:00'),
+                confirmed_minutes: 30,
+            },
+            expected: 0,
+        },
+        {
+            month: '2026-03',
+            record: {
+                start_time: storedOvertimeTimestamp('2026-03-31T23:30:00'),
+                end_time: storedOvertimeTimestamp('2026-04-01T00:30:00'),
+                confirmed_minutes: 60,
+            },
+            expected: 30,
+        },
+        {
+            month: '2026-04',
+            record: {
+                start_time: storedOvertimeTimestamp('2026-03-31T23:30:00'),
+                end_time: storedOvertimeTimestamp('2026-04-01T00:30:00'),
+                confirmed_minutes: 60,
+            },
+            expected: 30,
+        },
+    ]
+
+    for (const { month, record, expected } of cases) {
+        const payroll = calculate({
+            period: createPayrollPeriod(month),
+            overtimeRecords: [overtime(record)],
+        })[0]
+        assert.equal(
+            payroll.confirmed_overtime_minutes,
+            expected,
+            `${month} allocation for ${record.start_time}–${record.end_time}`,
+        )
+    }
+})
+
+test('excludes unconfirmed overtime that crosses a monthly boundary', () => {
+    for (const status of ['PENDING', 'REJECTED']) {
+        const payroll = calculate({
+            overtimeRecords: [
+                overtime({
+                    start_time: storedOvertimeTimestamp('2026-03-31T23:00:00'),
+                    end_time: storedOvertimeTimestamp('2026-04-01T01:00:00'),
+                    status,
+                    confirmed_minutes: null,
+                    reviewed_by: status === 'REJECTED' ? 501 : null,
+                    reviewed_at: status === 'REJECTED'
+                        ? '2026-03-31 18:00:00'
+                        : null,
+                }),
+            ],
+        })[0]
+
+        assert.equal(payroll.confirmed_overtime_minutes, 0)
+        assert.ok(hasWarning(payroll, 'OVERTIME_REVIEW'))
+    }
 })
 
 test('requires review for attendance before the employee start date', () => {

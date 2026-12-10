@@ -4,6 +4,7 @@ import {
     toUtcMysqlDateTime,
     toVietnamLocalMysqlDateTime,
 } from '../utils/overtimeTime.js'
+import { allocateConfirmedOvertimeMinutes } from '../utils/overtimeAllocation.js'
 
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000
 const MAX_DATABASE_CENTS = 999999999999n
@@ -449,20 +450,32 @@ export const calculatePayrollDrafts = ({
             !start ||
             !end ||
             end <= start ||
-            minutes > (end.getTime() - start.getTime()) / 60000 ||
-            start < periodBounds.start ||
-            end > periodBounds.endExclusive
+            minutes > (end.getTime() - start.getTime()) / 60000
         ) {
             addWarning(employee, 'OVERTIME_REVIEW', {
                 request_id: record.request_id,
             })
             continue
         }
-        overtimeByEmployee.get(Number(record.employee_id)).push({
-            request_id: record.request_id,
+        const allocatedMinutes = allocateConfirmedOvertimeMinutes({
             start,
             end,
-            minutes,
+            confirmedMinutes: minutes,
+            periodStart: periodBounds.start,
+            periodEndExclusive: periodBounds.endExclusive,
+        })
+        if (allocatedMinutes === 0) continue
+        const clippedStart = new Date(
+            Math.max(start.getTime(), periodBounds.start.getTime()),
+        )
+        const clippedEnd = new Date(
+            Math.min(end.getTime(), periodBounds.endExclusive.getTime()),
+        )
+        overtimeByEmployee.get(Number(record.employee_id)).push({
+            request_id: record.request_id,
+            start: clippedStart,
+            end: clippedEnd,
+            minutes: allocatedMinutes,
             overlaps: false,
         })
     }
