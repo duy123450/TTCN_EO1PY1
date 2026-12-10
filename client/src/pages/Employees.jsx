@@ -6,6 +6,7 @@ import EmployeeCard from '../components/EmployeeCard'
 import EmployeeForm from '../components/EmployeeForm'
 import {
   getEmployeeTypeLabel,
+  getStatusLabel,
   getUserFacingApiError,
 } from '../utils/uiText'
 
@@ -15,6 +16,7 @@ const Employees = () => {
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [selectedType, setSelectedType] = useState('')
+  const [selectedEmploymentStatus, setSelectedEmploymentStatus] = useState('')
   const [editEmp, setEditEmp] = useState(null)
   const [showCreateModel, setShowCreateModel] = useState(false)
   const [deletingEmployeeId, setDeletingEmployeeId] = useState(null)
@@ -61,6 +63,11 @@ const Employees = () => {
 
   const filtered = employees.filter((emp) => {
     const matchesType = !selectedType || emp.employee_type === selectedType
+    const matchesEmploymentStatus =
+      !selectedEmploymentStatus ||
+      (selectedEmploymentStatus === 'PROBATION_IN_PROGRESS'
+        ? emp.probation_status === 'IN_PROGRESS'
+        : emp.employment_status === selectedEmploymentStatus)
     const matchesSearch = [
       emp.full_name,
       emp.phone,
@@ -74,7 +81,7 @@ const Employees = () => {
       .toLowerCase()
       .includes(search.toLowerCase())
 
-    return matchesType && matchesSearch
+    return matchesType && matchesEmploymentStatus && matchesSearch
   })
 
   const handleCreateEmployee = async (employeeData) => {
@@ -268,6 +275,7 @@ const Employees = () => {
           />
         </div>
         <select
+          aria-label='Loại nhân viên'
           value={selectedType}
           onChange={(e) => setSelectedType(e.target.value)}
           className='max-w-40'
@@ -275,6 +283,18 @@ const Employees = () => {
           <option value=''>Tất cả loại nhân viên</option>
           <option value='PART_TIME'>{getEmployeeTypeLabel('PART_TIME')}</option>
           <option value='FULL_TIME'>{getEmployeeTypeLabel('FULL_TIME')}</option>
+        </select>
+        <select
+          aria-label='Trạng thái làm việc'
+          value={selectedEmploymentStatus}
+          onChange={(e) => setSelectedEmploymentStatus(e.target.value)}
+          className='max-w-48'
+        >
+          <option value=''>Tất cả trạng thái làm việc</option>
+          <option value='PROBATION_IN_PROGRESS'>Đang thử việc</option>
+          <option value='ACTIVE'>{getStatusLabel('ACTIVE')}</option>
+          <option value='ON_LEAVE'>{getStatusLabel('ON_LEAVE')}</option>
+          <option value='RESIGNED'>{getStatusLabel('RESIGNED')}</option>
         </select>
       </div>
       {/* Employee cards */}
