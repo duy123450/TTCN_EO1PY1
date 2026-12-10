@@ -4,6 +4,7 @@ import {
     parseVietnamLocalDateTime,
     toUtcMysqlDateTime,
 } from '../utils/overtimeTime.js'
+import { allocateConfirmedOvertimeMinutes } from '../utils/overtimeAllocation.js'
 
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000
 
@@ -31,8 +32,6 @@ const warningMessages = {
         'Số phút làm thêm đã xác nhận không hợp lệ; bản ghi này chưa được tính.',
     OVERTIME_INTERVAL_INVALID:
         'Khoảng thời gian làm thêm không hợp lệ; bản ghi này chưa được tính.',
-    OVERTIME_PERIOD_BOUNDARY:
-        'Không thể phân bổ chính xác thời gian làm thêm qua ranh giới kỳ lương; bản ghi này chưa được tính.',
     OVERTIME_OVERLAP:
         'Khoảng thời gian làm thêm bị chồng lấn với bản ghi đã duyệt khác; các bản ghi chồng lấn chưa được tính để tránh cộng trùng.',
 }
@@ -296,22 +295,14 @@ export const getAttendanceHoursSummary = async (req, res) => {
             const clippedEnd = new Date(
                 Math.min(end.getTime(), period.endExclusive.getTime()),
             )
-            let minutes = record.confirmed_minutes
-            if (
-                clippedStart.getTime() !== start.getTime() ||
-                clippedEnd.getTime() !== end.getTime()
-            ) {
-                if (
-                    !Number.isInteger(actualDurationMinutes) ||
-                    actualDurationMinutes !== record.confirmed_minutes
-                ) {
-                    addWarning(employee, 'OVERTIME_PERIOD_BOUNDARY', {
-                        request_id: record.request_id,
-                    })
-                    continue
-                }
-                minutes = (clippedEnd.getTime() - clippedStart.getTime()) / 60000
-            }
+            const minutes = allocateConfirmedOvertimeMinutes({
+                start,
+                end,
+                confirmedMinutes: record.confirmed_minutes,
+                periodStart: period.start,
+                periodEndExclusive: period.endExclusive,
+            })
+            if (minutes === 0) continue
 
             overtimeCandidates.get(Number(record.employee_id)).push({
                 request_id: record.request_id,

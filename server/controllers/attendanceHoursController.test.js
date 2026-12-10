@@ -2,6 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import pool from '../config/db.js'
 import { getAttendanceHoursSummary } from './attendanceHoursController.js'
+import {
+    calculatePayrollDrafts,
+    createPayrollPeriod,
+} from '../services/payrollCalculation.js'
+import {
+    parseVietnamLocalDateTime,
+    toUtcMysqlDateTime,
+} from '../utils/overtimeTime.js'
 
 const makeResponse = () => ({
     statusCode: 200,
@@ -17,6 +25,12 @@ const makeResponse = () => ({
 })
 
 const parseUtc = (value) => Date.parse(`${value.replace(' ', 'T')}Z`)
+
+const storedOvertimeTimestamp = (value) => {
+    const parsed = parseVietnamLocalDateTime(value)
+    assert.ok(parsed, `Expected a valid Vietnam-local timestamp: ${value}`)
+    return toUtcMysqlDateTime(parsed)
+}
 
 const makeRequest = (overrides = {}) => ({
     user: { user_id: 501, role: 'MANAGER' },
@@ -254,14 +268,14 @@ test('preserves UC-15 details and exposes matching totals without identifiers in
     )
 })
 
-test('warns and excludes unallocatable boundary and overlapping overtime', async (t) => {
+test('excludes confirmed overtime minutes outside the period and overlapping overtime', async (t) => {
     const employees = [{ employee_id: 1, full_name: 'Nhân viên Một' }]
     const overtimeRecords = [
         {
             request_id: 31,
             employee_id: 1,
-            start_time: '2026-02-28 16:30:00',
-            end_time: '2026-02-28 17:30:00',
+            start_time: storedOvertimeTimestamp('2026-02-28T23:30:00'),
+            end_time: storedOvertimeTimestamp('2026-03-01T00:30:00'),
             status: 'APPROVED',
             confirmed_minutes: 30,
             reviewed_by: 501,
@@ -305,8 +319,8 @@ test('warns and excludes unallocatable boundary and overlapping overtime', async
     const employee = response.body.data.employees[0]
     assert.equal(employee.confirmed_overtime_minutes, 0)
     assert.ok(
-        employee.warnings.some(
-            (warning) => warning.code === 'OVERTIME_PERIOD_BOUNDARY',
+        employee.warnings.every(
+            (warning) => warning.code !== 'OVERTIME_PERIOD_BOUNDARY',
         ),
     )
     assert.equal(
@@ -315,4 +329,113 @@ test('warns and excludes unallocatable boundary and overlapping overtime', async
         ).length,
         2,
     )
+})
+
+test('allocates approved overtime consistently with payroll across adjacent periods', async (t) => {
+    const employee = {
+        employee_id: 1,
+        full_name: 'Nhân viên Một',
+        employee_type: 'PART_TIME',
+        start_date: '2025-01-01',
+        employment_status: 'ACTIVE',
+        probation_status: 'PASSED',
+    }
+    const overtimeRecords = [
+        {
+            request_id: 41,
+            employee_id: 1,
+            start_time: storedOvertimeTimestamp('2026-03-31T23:00:00'),
+            end_time: storedOvertimeTimestamp('2026-04-01T01:00:00'),
+            status: 'APPROVED',
+            confirmed_minutes: 120,
+            reviewed_by: 501,
+            reviewed_at: '2026-03-31 18:00:00',
+        },
+        {
+            request_id: 42,
+            employee_id: 1,
+            start_time: storedOvertimeTimestamp('2026-03-31T23:00:00'),
+            end_time: storedOvertimeTimestamp('2026-04-01T01:00:00'),
+            status: 'PENDING',
+            confirmed_minutes: null,
+            reviewed_by: null,
+            reviewed_at: null,
+        },
+        {
+            request_id: 43,
+            employee_id: 1,
+            start_time: storedOvertimeTimestamp('2026-03-31T23:00:00'),
+            end_time: storedOvertimeTimestamp('2026-04-01T01:00:00'),
+            status: 'REJECTED',
+            confirmed_minutes: null,
+            reviewed_by: 501,
+            reviewed_at: '2026-03-31 18:00:00',
+        },
+    ]
+
+    t.mock.method(pool, 'execute', async (sql, params = []) => {
+        const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase()
+        if (statement.startsWith('select e.employee_id, e.full_name')) {
+            return [[employee]]
+        }
+        if (statement.includes('from attendance a')) return [[]]
+        if (statement.includes('from requests r')) {
+            const [end, start] = params
+            return [
+                overtimeRecords.filter((record) => {
+                    const recordStart = parseUtc(record.start_time)
+                    const recordEnd = parseUtc(record.end_time)
+                    return recordStart < parseUtc(end) && recordEnd > parseUtc(start)
+                }),
+            ]
+        }
+        throw new Error(`Unexpected SQL in attendance hours test: ${statement}`)
+    })
+
+    let allocatedAcrossPeriods = 0
+    for (const [month, endDate, expectedMinutes] of [
+        ['2026-03', '2026-03-31', 60],
+        ['2026-04', '2026-04-30', 60],
+    ]) {
+        const response = makeResponse()
+        await getAttendanceHoursSummary(
+            makeRequest({
+                validated: {
+                    query: {
+                        start_date: `${month}-01`,
+                        end_date: endDate,
+                    },
+                },
+            }),
+            response,
+        )
+
+        const aggregateMinutes =
+            response.body.data.employees[0].confirmed_overtime_minutes
+        const payroll = calculatePayrollDrafts({
+            employees: [employee],
+            attendanceRecords: [],
+            overtimeRecords,
+            salaryConfigs: [],
+            period: createPayrollPeriod(month),
+        })[0]
+
+        assert.equal(aggregateMinutes, expectedMinutes)
+        assert.equal(payroll.confirmed_overtime_minutes, expectedMinutes)
+        assert.equal(
+            response.body.data.employees[0].confirmed_overtime_record_count,
+            1,
+        )
+        assert.ok(
+            response.body.data.employees[0].warnings.some(
+                (warning) => warning.code === 'OVERTIME_NOT_APPROVED',
+            ),
+        )
+        assert.ok(
+            payroll.warnings.some((warning) => warning.code === 'OVERTIME_REVIEW'),
+        )
+        allocatedAcrossPeriods += aggregateMinutes
+    }
+
+    assert.equal(allocatedAcrossPeriods, 120)
 })
