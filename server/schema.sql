@@ -363,7 +363,7 @@ CREATE TABLE IF NOT EXISTS ACTIVITY_LOGS (
 
 -- Enforce the report's rule: an employee may have at most one attendance
 -- record without check_out at a time. This uses triggers instead of adding
--- a generated/extra column to the report's 11-table schema.
+-- a generated/extra column to the report's 12-table schema.
 DELIMITER $$
 
 CREATE TRIGGER trg_attendance_one_open_insert
