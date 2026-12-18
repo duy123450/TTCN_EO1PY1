@@ -327,8 +327,9 @@ CREATE TABLE IF NOT EXISTS PAYROLL_DETAILS (
 ) ENGINE=InnoDB;
 
 -- 10. SALARY_CONFIGS
--- The report defines this configuration by employee_type and effective period;
--- it does not define an employee_id column in this table.
+-- Salary configurations are selected for an employee by matching employee_type
+-- with effective_from/effective_to at calculation time. This is a business
+-- relationship, not a direct foreign-key relationship; there is no employee_id.
 CREATE TABLE IF NOT EXISTS SALARY_CONFIGS (
     config_id INT NOT NULL AUTO_INCREMENT,
     employee_type ENUM('PART_TIME', 'FULL_TIME') NOT NULL,
