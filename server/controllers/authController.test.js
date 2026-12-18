@@ -6,7 +6,51 @@ import {
     addRefreshToken,
     revokeRefreshTokensForUser,
 } from '../services/refreshTokenStore.js'
-import { refresh } from './authController.js'
+import { logout, refresh } from './authController.js'
+
+const getLogoutCookieOptions = (nodeEnvironment) => {
+    const originalNodeEnvironment = process.env.NODE_ENV
+    let cookieOptions
+    const response = {
+        clearCookie(name, options) {
+            cookieOptions = options
+        },
+        json() {
+            return this
+        },
+    }
+
+    try {
+        process.env.NODE_ENV = nodeEnvironment
+        logout({ headers: {} }, response)
+    } finally {
+        if (originalNodeEnvironment === undefined) {
+            delete process.env.NODE_ENV
+        } else {
+            process.env.NODE_ENV = originalNodeEnvironment
+        }
+    }
+
+    return cookieOptions
+}
+
+test('refresh cookies support cross-site production frontends', () => {
+    assert.deepEqual(getLogoutCookieOptions('production'), {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'none',
+        path: '/api/auth',
+    })
+})
+
+test('refresh cookies remain lax during local development', () => {
+    assert.deepEqual(getLogoutCookieOptions('development'), {
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        path: '/api/auth',
+    })
+})
 
 test('revoked refresh sessions remain unusable after an account is unlocked', async () => {
     const userId = 73_001
