@@ -17,7 +17,7 @@ import managerAnalyticsRoutes from './routes/managerAnalyticsRoutes.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
-const configuredOrigins = (process.env.CORS_ORIGINS || '')
+const configuredOrigins = (process.env.CORS_ORIGIN || '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean)
@@ -28,7 +28,7 @@ const allowedOrigins = new Set(
 )
 
 if (allowedOrigins.has('*')) {
-    throw new Error('CORS_ORIGINS must list exact origins when credentials are enabled')
+    throw new Error('CORS_ORIGIN must list exact origins when credentials are enabled')
 }
 
 app.use(
