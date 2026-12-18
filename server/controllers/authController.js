@@ -16,7 +16,7 @@ const allowedRoles = ['ADMIN', 'MANAGER', 'EMPLOYEE']
 const cookieAttributes = () => ({
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     path: '/api/auth'
 })
 
