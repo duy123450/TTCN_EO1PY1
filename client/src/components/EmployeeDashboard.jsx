@@ -5,6 +5,7 @@ import {
   FileTextIcon,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { getEmployeeTypeLabel } from '../utils/uiText'
 
 const EmployeeDashboard = ({ data }) => {
   const emp = data.employee
@@ -24,8 +25,8 @@ const EmployeeDashboard = ({ data }) => {
     },
     {
       icon: DollarSignIcon,
-      value: data.lastestPayslips
-        ? `${new Intl.NumberFormat('vi-VN').format(data.lastestPayslips.netSalary)} ₫`
+      value: data.latestPayslip
+        ? `${new Intl.NumberFormat('vi-VN').format(data.latestPayslip.net_salary)} ₫`
         : 'Không có dữ liệu',
       title: 'Phiếu lương gần nhất',
       subtitle: 'Kỳ thanh toán mới nhất',
@@ -38,8 +39,9 @@ const EmployeeDashboard = ({ data }) => {
           Xin chào, {emp?.firstName ?? emp?.full_name ?? 'Nhân viên'}!
         </h1>
         <p className='page-subtitle'>
-          {emp?.position && `${emp.position} · `}
-          {emp?.department || 'Chưa có phòng ban'}
+          {emp?.employee_type
+            ? getEmployeeTypeLabel(emp.employee_type)
+            : emp?.position || 'Chưa có loại nhân viên'}
         </p>
       </div>
       <div className='grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 mb-8'>
